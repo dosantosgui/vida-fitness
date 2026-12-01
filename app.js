@@ -2,7 +2,7 @@
    O app NÃO cria nem altera treinos: só importa o plano e registra a execução. */
 'use strict';
 
-const VERSAO_APP = '1.0.5';
+const VERSAO_APP = '1.0.6';
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const DIAS_LONGOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
@@ -490,11 +490,14 @@ function telaTreino(chave, manterScroll) {
         </div>`;
       }
       const inc = mex.incomodo ?? null;
-      h += `<details class="ex-extra" ${(mex.obs || inc || trocado) ? 'open' : ''}><summary class="mini">Incômodo, observação, trocar exercício</summary>
+      h += `<details class="ex-extra" ${(mex.obs || inc || trocado) ? 'open' : ''}><summary class="mini">Incômodo, observação, descanso, trocar exercício</summary>
           <label>Incômodo (0–10)</label>
           <div class="notas" data-ordem="${it.ordem}">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => `<button data-acao="incomodo" data-v="${v}" class="${inc === v ? 'sel' : ''} ${v >= 4 ? 'alto' : ''}">${v}</button>`).join('')}</div>
           <label>Observação</label>
           <textarea rows="2" data-acao="obs" data-ordem="${it.ordem}" placeholder="ex.: aparelho ocupado, dor, ajuste de banco">${esc(mex.obs || '')}</textarea>
+          <label>Descanso deste exercício, após série de trabalho (segundos)</label>
+          <input inputmode="numeric" data-acao="descanso" data-ex="${esc(idFeito)}" value="${E.config.descansoEx?.[idFeito] ?? ''}" placeholder="padrão: ${multi ? E.config.descanso.trabalhoBloco : E.config.descanso.trabalhoSimples}">
+          <div class="mini">Vale para todos os treinos deste exercício. Vazio = padrão.</div>
           <label>Trocar por (aparelho ocupado etc.)</label>
           <select data-acao="trocar" data-ordem="${it.ordem}">${Object.values(E.plano.exercicios).map((e) => `<option value="${esc(e.id)}" ${e.id === idFeito ? 'selected' : ''}>${esc(e.id)} · ${esc(e.nome)}${e.id === it.id ? ' (plano)' : ''}</option>`).join('')}</select>
         </details></div>`;
@@ -555,7 +558,8 @@ function ligarTreino(s) {
       const prox = ordem.find((x) => !E.regMusc[x.id]);
       if (prox) {
         const d = E.config.descanso;
-        const seg = se.tipo === 'A' ? d.ativacao : (se.bloco.itens.length > 1 ? d.trabalhoBloco : d.trabalhoSimples);
+        const proprio = E.config.descansoEx?.[exFeito(s.chave, se.it)];
+        const seg = se.tipo === 'A' ? d.ativacao : (proprio || (se.bloco.itens.length > 1 ? d.trabalhoBloco : d.trabalhoSimples));
         const nomeProx = (E.plano.exercicios[exFeito(s.chave, prox.it)] || prox.it).nome;
         Timer.iniciar(seg, `Próxima: ${nomeProx} · ${prox.tipo === 'A' ? 'Ativ' : 'Trab'} ${prox.idx}`);
       } else { Timer.parar(); toast('Todas as séries feitas. Toque em Concluir treino.', 4000); }
@@ -577,6 +581,11 @@ function ligarTreino(s) {
     const meta = garantirMeta(s); const o = Number(t.dataset.ordem);
     meta.ex[o] = { ...(meta.ex[o] || {}), obs: t.value.trim() };
     await salvar('sessoes'); toast('Observação salva');
+  }));
+  $$('input[data-acao="descanso"]').forEach((inp) => inp.addEventListener('change', async () => {
+    const v = lerNum(inp.value); E.config.descansoEx ||= {};
+    if (v === null || v <= 0) delete E.config.descansoEx[inp.dataset.ex]; else E.config.descansoEx[inp.dataset.ex] = Math.round(v);
+    await salvar('config'); toast(v ? `Descanso salvo: ${Math.round(v)} s` : 'Descanso volta ao padrão');
   }));
   $$('select[data-acao="trocar"]').forEach((sel) => sel.addEventListener('change', async () => {
     const meta = garantirMeta(s); const o = Number(sel.dataset.ordem);
@@ -612,7 +621,7 @@ function telaCorrida(data) {
     <label>Data em que correu</label><input type="date" id="c-data" value="${esc(r.data || (data <= hojeISO() ? data : hojeISO()))}" max="${hojeISO()}">
     <div class="grade2">
       <div><label>Distância (km)</label><input id="c-dist" inputmode="decimal" value="${esc(fmtNum(r.dist ?? c.dist))}"></div>
-      <div><label>Tempo (mm:ss ou h:mm:ss)</label><input id="c-tempo" inputmode="numeric" placeholder="35:20" value="${esc(fmtTempo(r.tempo))}"></div>
+      <div><label>Tempo</label><div class="linha"><input id="c-min" inputmode="numeric" placeholder="min" value="${r.tempo != null ? Math.floor(r.tempo / 60) : ''}"><span>:</span><input id="c-seg" inputmode="numeric" placeholder="seg" maxlength="2" value="${r.tempo != null ? pad2(Math.round(r.tempo % 60)) : ''}"></div><div class="mini">minutos : segundos (ex.: 96 : 30)</div></div>
       <div><label>FC média</label><input id="c-fcm" inputmode="numeric" value="${esc(r.fcMed ?? '')}"></div>
       <div><label>FC máx</label><input id="c-fcx" inputmode="numeric" value="${esc(r.fcMax ?? '')}"></div>
     </div>
@@ -627,15 +636,17 @@ function telaCorrida(data) {
     ${E.regCorrida[data] ? '<div style="height:8px"></div><button class="btn-perigo btn-largo" id="c-apagar">Apagar registro</button>' : ''}`;
   app().innerHTML = h; ligar();
   let fala = r.fala || null; let dor = r.dor ?? null;
+  const lerTempoCampos = () => { const m = lerNum($('#c-min').value); const sg = lerNum($('#c-seg').value) || 0; if (m === null && !sg) return null; return (m || 0) * 60 + sg; };
   const calcPace = () => {
-    const d = lerNum($('#c-dist').value); const t = lerTempo($('#c-tempo').value);
+    const d = lerNum($('#c-dist').value); const t = lerTempoCampos();
     const p = d && t ? fmtSeg(t / d) : null; $('#c-pace').textContent = p ? p + '/km' : '—'; return p;
   };
-  $('#c-dist').addEventListener('input', calcPace); $('#c-tempo').addEventListener('input', calcPace);
+  $('#c-dist').addEventListener('input', calcPace); $('#c-min').addEventListener('input', calcPace); $('#c-seg').addEventListener('input', calcPace);
   $('#c-fala').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; fala = b.dataset.v === 'sim' ? 'Sim' : 'Não'; $$('#c-fala button').forEach((x) => x.classList.toggle('sel', x === b)); });
   $('#c-dor').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; dor = Number(b.dataset.v); $$('#c-dor button').forEach((x) => x.classList.toggle('sel', x === b)); });
   $('#c-salvar').addEventListener('click', async () => {
-    const dist = lerNum($('#c-dist').value); const tempo = lerTempo($('#c-tempo').value);
+    const dist = lerNum($('#c-dist').value); const tempo = lerTempoCampos();
+    if (lerNum($('#c-seg').value) >= 60) { toast('Segundos vão de 0 a 59'); return; }
     if (!dist || !tempo) { toast('Preencha distância e tempo'); return; }
     E.regCorrida[data] = {
       dataPlano: data, data: $('#c-data').value || hojeISO(), semana: c.semana, tipo: c.tipo, dist, tempo, pace: calcPace(),
@@ -685,6 +696,7 @@ function telaMais() {
         <div><label>Trabalho em bi/tri-set</label><input inputmode="numeric" data-desc="trabalhoBloco" value="${d.trabalhoBloco}"></div>
         <div><label>Trabalho em exercício simples</label><input inputmode="numeric" data-desc="trabalhoSimples" value="${d.trabalhoSimples}"></div>
       </div>
+      ${Object.keys(E.config.descansoEx || {}).length ? `<p class="mini" style="margin-top:12px">Descanso por exercício (muda dentro do treino, em "Incômodo, observação…"):</p><table class="tabela">${Object.entries(E.config.descansoEx).map(([id, v]) => `<tr><td>${esc(id)} · ${esc(p?.exercicios[id]?.nome || '')}</td><td>${v} s</td></tr>`).join('')}</table>` : ''}
       <div style="height:10px"></div><button class="btn-largo" id="b-config">Salvar configurações</button></div>
     <p class="mini">Vida Fitness ${VERSAO_APP} · dados guardados só neste celular.</p>`;
   ligar();
