@@ -2,7 +2,7 @@
    O app NÃO cria nem altera treinos: só importa o plano e registra a execução. */
 'use strict';
 
-const VERSAO_APP = '1.0.4';
+const VERSAO_APP = '1.0.5';
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const DIAS_LONGOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
@@ -380,6 +380,18 @@ function telaHoje() {
   const ms = sessoesDoDia(hoje); const cs = corridaDoDia(hoje);
   let h = `<h1>Hoje</h1><p class="suave">${DIAS_LONGOS[dataDe(hoje).getDay()]}, ${ddmm(hoje)}${semAtual ? ` · <span class="tag verde">Semana ${semAtual.semana}</span>` : ''}</p>`;
   h += avisoBackup();
+  const pend = [];
+  for (let i = 7; i >= 1; i--) {
+    const d = somaDias(hoje, -i);
+    const m = sessoesDoDia(d).filter((s) => statusSessao(s.chave) !== 'ok');
+    const c = corridaDoDia(d).filter((x) => !E.regCorrida[x.data]);
+    if (m.length || c.length) pend.push({ d, m, c });
+  }
+  if (pend.length) {
+    h += `<h2>Sem registro (últimos 7 dias)</h2>`;
+    for (const p of pend) h += `<div class="dia"><div class="mini">${diaSem(p.d)} ${ddmm(p.d)}</div>${p.m.map(htmlItemSessao).join('')}${p.c.map(htmlItemCorrida).join('')}</div>`;
+    h += `<h2>Hoje</h2>`;
+  }
   if (ms.length || cs.length) {
     h += ms.map(htmlItemSessao).join('') + cs.map(htmlItemCorrida).join('');
   } else {
@@ -442,6 +454,7 @@ function telaTreino(chave, manterScroll) {
     <div class="linha entre mini"><span>Séries feitas: ${feitas.length}/${ordem.length}</span><span>Trabalho: ${trabFeitas}/${trabTot}</span></div>
     <div class="progresso"><div style="width:${ordem.length ? (100 * feitas.length / ordem.length) : 0}%"></div></div></div>`;
   if (s.data !== hojeISO() && !meta) h += `<p class="mini">Planejado para ${diaSem(s.data)} ${ddmm(s.data)}. O registro fica com a data em que você fizer.</p>`;
+  if (meta) h += `<div class="linha" style="margin-top:8px"><label for="t-data" style="margin:0;white-space:nowrap">Data em que treinou</label><input type="date" id="t-data" value="${esc(meta.dataReal)}" max="${hojeISO()}"></div>`;
   if (concluida) h += `<div class="card"><b style="color:var(--verde)">Treino concluído</b><p class="mini">Você ainda pode corrigir valores.</p></div>`;
 
   for (const b of blocosDe(s)) {
@@ -572,6 +585,8 @@ function ligarTreino(s) {
     await Promise.all([salvar('sessoes'), salvar('regMusc')]);
     toast('Exercício trocado'); telaTreino(s.chave, true);
   }));
+  const td = $('#t-data');
+  td && td.addEventListener('change', async () => { if (!td.value) return; E.sessoes[s.chave].dataReal = td.value; await salvar('sessoes'); toast('Data do treino salva'); });
   const conc = $('[data-acao="concluir"]');
   conc && conc.addEventListener('click', async () => {
     const faltam = ordem.filter((x) => !E.regMusc[x.id]).length;
@@ -594,6 +609,7 @@ function telaCorrida(data) {
     <div class="card"><div class="grade2"><div><div class="mini">Distância</div><b>${fmtNum(c.dist)} km</b></div><div><div class="mini">Pace alvo</div><b>${esc(c.pace)}</b></div></div>
       ${c.strides ? `<p><b>${c.strides} strides</b> no fim</p>` : ''}${c.obs ? `<p class="obs-plano">${esc(c.obs)}</p>` : ''}</div>
     <h2>Registro ${E.regCorrida[data] ? '<span class="tag verde">salvo</span>' : ''}</h2>
+    <label>Data em que correu</label><input type="date" id="c-data" value="${esc(r.data || (data <= hojeISO() ? data : hojeISO()))}" max="${hojeISO()}">
     <div class="grade2">
       <div><label>Distância (km)</label><input id="c-dist" inputmode="decimal" value="${esc(fmtNum(r.dist ?? c.dist))}"></div>
       <div><label>Tempo (mm:ss ou h:mm:ss)</label><input id="c-tempo" inputmode="numeric" placeholder="35:20" value="${esc(fmtTempo(r.tempo))}"></div>
@@ -622,7 +638,7 @@ function telaCorrida(data) {
     const dist = lerNum($('#c-dist').value); const tempo = lerTempo($('#c-tempo').value);
     if (!dist || !tempo) { toast('Preencha distância e tempo'); return; }
     E.regCorrida[data] = {
-      dataPlano: data, data: r.data || hojeISO(), semana: c.semana, tipo: c.tipo, dist, tempo, pace: calcPace(),
+      dataPlano: data, data: $('#c-data').value || hojeISO(), semana: c.semana, tipo: c.tipo, dist, tempo, pace: calcPace(),
       fcMed: lerNum($('#c-fcm').value), fcMax: lerNum($('#c-fcx').value), fala, dor, obs: $('#c-obs').value.trim(), ts: new Date().toISOString()
     };
     await salvar('regCorrida');
