@@ -2,7 +2,7 @@
    O app NÃO cria nem altera treinos: só importa o plano e registra a execução. */
 'use strict';
 
-const VERSAO_APP = '1.0.6';
+const VERSAO_APP = '1.0.7';
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const DIAS_LONGOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
@@ -208,8 +208,27 @@ const registrosDaSessao = (k) => Object.values(E.regMusc).filter((r) => r.sessao
 const statusSessao = (k) => {
   const m = metaSessao(k);
   if (!m) return 'nao';
-  return m.status === 'concluida' ? 'ok' : 'andamento';
+  return m.status === 'concluida' ? 'ok' : m.status === 'pulada' ? 'pulado' : 'andamento';
 };
+const statusCorrida = (iso) => { const r = E.regCorrida[iso]; return !r ? 'nao' : r.pulada ? 'pulado' : 'ok'; };
+
+/* ---------- "não fiz": motivo ---------- */
+const MOTIVOS = ['Sem tempo', 'Cansaço', 'Dor ou lesão', 'Doença', 'Clima', 'Academia fechada', 'Outro'];
+function htmlNaoFiz(oque) {
+  return `<details class="card" id="nf"><summary><b>Não fiz ${oque}</b></summary>
+    <label>Motivo</label><div class="notas" id="nf-motivos">${MOTIVOS.map((m) => `<button data-m="${esc(m)}">${esc(m)}</button>`).join('')}</div>
+    <label>Detalhe (opcional)</label><textarea id="nf-det" rows="2" placeholder="ex.: reunião até tarde"></textarea>
+    <div style="height:10px"></div><button class="btn-largo" id="nf-ok">Registrar como não feito</button></details>`;
+}
+function ligarNaoFiz(aoConfirmar) {
+  let motivo = null;
+  $('#nf-motivos')?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; motivo = b.dataset.m; $$('#nf-motivos button').forEach((x) => x.classList.toggle('sel', x === b)); });
+  $('#nf-ok')?.addEventListener('click', () => {
+    if (!motivo) { toast('Escolha um motivo'); return; }
+    const det = $('#nf-det').value.trim();
+    aoConfirmar(det ? `${motivo}: ${det}` : motivo);
+  });
+}
 
 function incrementoDe(equip, carga) {
   const e = norm(equip); const inc = E.config.incrementos;
@@ -348,16 +367,16 @@ function rota() {
 }
 const ir = (h) => { if (location.hash === '#' + h) rota(); else location.hash = h; };
 
-function iconeStatus(st) { return st === 'ok' ? '<span class="status" style="color:var(--verde)">✓</span>' : st === 'andamento' ? '<span class="status" style="color:var(--laranja)">●</span>' : '<span class="status" style="color:var(--suave)">○</span>'; }
+function iconeStatus(st) { return st === 'pulado' ? '<span class="status" style="color:var(--vermelho)">✗</span>' : st === 'ok' ? '<span class="status" style="color:var(--verde)">✓</span>' : st === 'andamento' ? '<span class="status" style="color:var(--laranja)">●</span>' : '<span class="status" style="color:var(--suave)">○</span>'; }
 
 function htmlItemSessao(s) {
   const st = statusSessao(s.chave);
-  const txt = st === 'ok' ? 'Concluído' : st === 'andamento' ? 'Em andamento' : `${s.itens.length} exercícios`;
+  const txt = st === 'ok' ? 'Concluído' : st === 'pulado' ? `Não feito · ${esc(metaSessao(s.chave).motivo || '')}` : st === 'andamento' ? 'Em andamento' : `${s.itens.length} exercícios`;
   return `<div class="item-dia" data-ir="treino/${esc(s.chave)}"><div><b>💪 ${esc(s.sessao)}</b>${s.deload ? ' <span class="tag laranja">deload</span>' : ''}<div class="mini">${txt}</div></div>${iconeStatus(st)}</div>`;
 }
 function htmlItemCorrida(c) {
-  const st = E.regCorrida[c.data] ? 'ok' : 'nao';
-  const det = `${fmtNum(c.dist)} km · ${esc(c.pace)}${c.strides ? ` · ${c.strides} strides` : ''}`;
+  const st = statusCorrida(c.data);
+  const det = st === 'pulado' ? `Não feita · ${esc(E.regCorrida[c.data].motivo || '')}` : `${fmtNum(c.dist)} km · ${esc(c.pace)}${c.strides ? ` · ${c.strides} strides` : ''}`;
   return `<div class="item-dia" data-ir="corrida/${c.data}"><div><b>🏃 ${esc(c.tipo)}</b>${c.deload ? ' <span class="tag laranja">deload</span>' : ''}<div class="mini">${det}</div></div>${iconeStatus(st)}</div>`;
 }
 
@@ -383,7 +402,7 @@ function telaHoje() {
   const pend = [];
   for (let i = 7; i >= 1; i--) {
     const d = somaDias(hoje, -i);
-    const m = sessoesDoDia(d).filter((s) => statusSessao(s.chave) !== 'ok');
+    const m = sessoesDoDia(d).filter((s) => !['ok', 'pulado'].includes(statusSessao(s.chave)));
     const c = corridaDoDia(d).filter((x) => !E.regCorrida[x.data]);
     if (m.length || c.length) pend.push({ d, m, c });
   }
@@ -455,6 +474,7 @@ function telaTreino(chave, manterScroll) {
     <div class="progresso"><div style="width:${ordem.length ? (100 * feitas.length / ordem.length) : 0}%"></div></div></div>`;
   if (s.data !== hojeISO() && !meta) h += `<p class="mini">Planejado para ${diaSem(s.data)} ${ddmm(s.data)}. O registro fica com a data em que você fizer.</p>`;
   if (meta) h += `<div class="linha" style="margin-top:8px"><label for="t-data" style="margin:0;white-space:nowrap">Data em que treinou</label><input type="date" id="t-data" value="${esc(meta.dataReal)}" max="${hojeISO()}"></div>`;
+  if (meta?.status === 'pulada') h += `<div class="card alerta"><b class="alerta-txt">Treino não feito</b><p class="suave">${esc(meta.motivo || '')}</p><button class="btn-peq" data-acao="desfazer-pulo">Desfazer</button></div>`;
   if (concluida) h += `<div class="card"><b style="color:var(--verde)">Treino concluído</b><p class="mini">Você ainda pode corrigir valores.</p></div>`;
 
   for (const b of blocosDe(s)) {
@@ -504,9 +524,11 @@ function telaTreino(chave, manterScroll) {
     }
     h += `</div>`;
   }
+  const pulada = meta?.status === 'pulada';
   h += concluida
     ? `<button class="btn-largo" data-acao="reabrir">Reabrir treino</button>`
-    : `<button class="btn-primario btn-largo" data-acao="concluir">Concluir treino</button>`;
+    : pulada ? '' : `<button class="btn-primario btn-largo" data-acao="concluir">Concluir treino</button>`;
+  if (!feitas.length && !pulada && !concluida) h += htmlNaoFiz('este treino');
   h += `<p class="mini" style="margin-top:12px">Ativação não conta no volume. Trabalho: 0–1 rep sobrando.</p>`;
 
   const y = window.scrollY;
@@ -548,7 +570,7 @@ function ligarTreino(s) {
       const v = lerSerie(el);
       if (v.reps === null) { toast('Preencha as reps'); el.querySelector('[data-campo="reps"]').focus(); return; }
       const meta = garantirMeta(s);
-      if (meta.status === 'concluida') meta.status = 'andamento';
+      if (meta.status === 'concluida' || meta.status === 'pulada') { meta.status = 'andamento'; delete meta.motivo; }
       E.regMusc[id] = {
         id, sessao: s.chave, dataPlano: s.data, semana: s.semana, sessaoNome: s.sessao, ordem: se.it.ordem,
         exPlano: se.it.id, exFeito: exFeito(s.chave, se.it), n: se.n, tipo: se.tipo, ...v, ts: new Date().toISOString()
@@ -594,6 +616,12 @@ function ligarTreino(s) {
     await Promise.all([salvar('sessoes'), salvar('regMusc')]);
     toast('Exercício trocado'); telaTreino(s.chave, true);
   }));
+  ligarNaoFiz(async (motivo) => {
+    E.sessoes[s.chave] = { status: 'pulada', motivo, dataReal: s.data, deload: s.deload, marcadoEm: new Date().toISOString(), ex: {} };
+    await salvar('sessoes'); Timer.parar(); toast('Registrado como não feito'); telaTreino(s.chave);
+  });
+  const dp = $('[data-acao="desfazer-pulo"]');
+  dp && dp.addEventListener('click', async () => { delete E.sessoes[s.chave]; await salvar('sessoes'); telaTreino(s.chave); });
   const td = $('#t-data');
   td && td.addEventListener('change', async () => { if (!td.value) return; E.sessoes[s.chave].dataReal = td.value; await salvar('sessoes'); toast('Data do treino salva'); });
   const conc = $('[data-acao="concluir"]');
@@ -612,7 +640,16 @@ function ligarTreino(s) {
 function telaCorrida(data) {
   const c = corridaDoDia(data)[0];
   if (!c) { app().innerHTML = `<p>Corrida não encontrada no plano.</p><button data-ir="semana">Voltar</button>`; return ligar(); }
-  const r = E.regCorrida[data] || {};
+  const reg0 = E.regCorrida[data];
+  if (reg0 && reg0.pulada) {
+    app().innerHTML = `<div class="linha entre"><button class="btn-peq" data-ir="semana/${segundaDe(data)}">‹ Voltar</button><span class="mini">S${c.semana} · ${diaSem(data)} ${ddmm(data)}</span></div>
+      <h1>🏃 ${esc(c.tipo)}</h1><div class="card alerta"><b class="alerta-txt">Corrida não feita</b><p class="suave">${esc(reg0.motivo || '')}</p>
+      <button class="btn-peq" id="c-desfazer">Desfazer</button></div>`;
+    ligar();
+    $('#c-desfazer').addEventListener('click', async () => { delete E.regCorrida[data]; await salvar('regCorrida'); telaCorrida(data); });
+    return;
+  }
+  const r = reg0 || {};
   const h = `<div class="linha entre"><button class="btn-peq" data-ir="semana/${segundaDe(data)}">‹ Voltar</button><span class="mini">S${c.semana} · ${diaSem(data)} ${ddmm(data)}</span></div>
     <h1>🏃 ${esc(c.tipo)} ${c.deload ? '<span class="tag laranja">deload</span>' : ''}</h1>
     <div class="card"><div class="grade2"><div><div class="mini">Distância</div><b>${fmtNum(c.dist)} km</b></div><div><div class="mini">Pace alvo</div><b>${esc(c.pace)}</b></div></div>
@@ -633,6 +670,7 @@ function telaCorrida(data) {
     <label>Observação</label><textarea id="c-obs" rows="2">${esc(r.obs || '')}</textarea>
     <div style="height:12px"></div>
     <button class="btn-primario btn-largo" id="c-salvar">Salvar corrida</button>
+    ${!E.regCorrida[data] ? '<div style="height:12px"></div>' + htmlNaoFiz('esta corrida') : ''}
     ${E.regCorrida[data] ? '<div style="height:8px"></div><button class="btn-perigo btn-largo" id="c-apagar">Apagar registro</button>' : ''}`;
   app().innerHTML = h; ligar();
   let fala = r.fala || null; let dor = r.dor ?? null;
@@ -656,6 +694,10 @@ function telaCorrida(data) {
     if (dor !== null && dor >= 4) alert('Dor lateral no joelho ≥4: reduza o volume e avise no projeto.');
     else toast('Corrida salva');
     ir('semana/' + segundaDe(data));
+  });
+  ligarNaoFiz(async (motivo) => {
+    E.regCorrida[data] = { dataPlano: data, data, semana: c.semana, tipo: c.tipo, pulada: true, motivo, ts: new Date().toISOString() };
+    await salvar('regCorrida'); toast('Registrada como não feita'); telaCorrida(data);
   });
   const ap = $('#c-apagar');
   ap && ap.addEventListener('click', async () => { if (!confirm('Apagar o registro desta corrida?')) return; delete E.regCorrida[data]; await salvar('regCorrida'); telaCorrida(data); });
@@ -782,12 +824,20 @@ function csvMusculacao() {
     const obs = [r.exFeito !== r.exPlano ? `Trocado de ${r.exPlano}` : '', mx.obs || ''].filter(Boolean).join(' · ');
     return [m.dataReal || r.dataPlano, r.semana, r.sessaoNome, r.exFeito, ex ? ex.nome : '', r.n, r.tipo === 'A' ? 'Ativação' : 'Trabalho', r.carga, r.reps, r.sobrando, obs, mx.incomodo ?? ''];
   });
+  for (const [k, m] of Object.entries(E.sessoes)) {
+    if (m.status !== 'pulada') continue;
+    const s = sessaoPorChave(k);
+    linhas.push([m.dataReal || k.split('_')[0], s ? s.semana : '', s ? s.sessao : k.split('_').slice(1).join('_'), '', '', '', 'Não feito', '', '', '', `TREINO NÃO FEITO — ${m.motivo || ''}`, '']);
+  }
+  linhas.sort((x, y) => String(x[0]).localeCompare(String(y[0])));
   return csv([cab, ...linhas]);
 }
 function csvCorrida() {
   const cab = ['Data', 'Semana', 'Tipo', 'Distância (km)', 'Tempo', 'Pace médio (/km)', 'FC média', 'FC máx', 'Teste da fala ok', 'Dor lateral joelho (0–10)', 'Observação'];
   const regs = Object.values(E.regCorrida).sort((a, b) => a.dataPlano.localeCompare(b.dataPlano));
-  return csv([cab, ...regs.map((r) => [r.data, r.semana, r.tipo, r.dist, fmtTempo(r.tempo), r.pace, r.fcMed, r.fcMax, r.fala, r.dor, r.obs])]);
+  return csv([cab, ...regs.map((r) => r.pulada
+    ? [r.dataPlano, r.semana, r.tipo, '', '', '', '', '', '', '', `NÃO FEITA — ${r.motivo || ''}`]
+    : [r.data, r.semana, r.tipo, r.dist, fmtTempo(r.tempo), r.pace, r.fcMed, r.fcMax, r.fala, r.dor, r.obs])]);
 }
 
 /* ---------- ligação geral ---------- */
