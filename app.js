@@ -2,7 +2,7 @@
    O app NÃO cria nem altera treinos: só importa o plano e registra a execução. */
 'use strict';
 
-const VERSAO_APP = '1.0.7';
+const VERSAO_APP = '1.0.8';
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const DIAS_LONGOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
@@ -62,7 +62,7 @@ const DB = {
   }
 };
 
-const E = { plano: null, config: null, regMusc: {}, sessoes: {}, regCorrida: {}, ultimoBackup: null };
+const E = { plano: null, config: null, regMusc: {}, sessoes: {}, regCorrida: {}, ultimoBackup: null, drive: null };
 
 async function carregar() {
   await DB.abrir();
@@ -74,8 +74,113 @@ async function carregar() {
   E.sessoes = (await DB.ler('sessoes')) || {};
   E.regCorrida = (await DB.ler('regCorrida')) || {};
   E.ultimoBackup = (await DB.ler('ultimoBackup')) || null;
+  E.drive = Object.assign({ clientId: '', pastaId: null, arquivos: {}, pendenteDesde: null, ultimoEnvio: null, ultimoErro: null }, (await DB.ler('drive')) || {});
 }
-const salvar = (chave) => DB.gravar(chave, E[chave]).catch((e) => { alert('Erro ao salvar: ' + e.message); });
+const CHAVES_DADOS = ['plano', 'config', 'regMusc', 'sessoes', 'regCorrida'];
+const salvar = (chave) => DB.gravar(chave, E[chave]).then(() => { if (CHAVES_DADOS.includes(chave)) Drive.marcarPendente(); }).catch((e) => { alert('Erro ao salvar: ' + e.message); });
+
+
+/* ---------- backup automático no Google Drive ----------
+   O app só enxerga os arquivos que ele mesmo criou (escopo drive.file).
+   Pasta "Vida Fitness - Backups": um arquivo sempre atualizado + uma cópia por dia. */
+const Drive = {
+  ESCOPO: 'https://www.googleapis.com/auth/drive.file',
+  PASTA: 'Vida Fitness - Backups',
+  ARQ_ATUAL: 'vida-fitness-backup-atual.txt',
+  _gis: null, _cliente: null, _enviando: false,
+  configurado() { return !!(E.drive && E.drive.clientId); },
+  pendente() { return !!(E.drive && E.drive.pendenteDesde); },
+  gravarEstado() { return DB.gravar('drive', E.drive).catch(() => {}); },
+  marcarPendente() { if (!E.drive || E.drive.pendenteDesde) return; E.drive.pendenteDesde = new Date().toISOString(); this.gravarEstado(); },
+  tokenValido() {
+    try { const t = JSON.parse(localStorage.getItem('vf-drive-token') || 'null'); if (t && t.exp > Date.now() + 60e3) return t.token; } catch (e) { /* */ }
+    return null;
+  },
+  guardarToken(token, segundos) { try { localStorage.setItem('vf-drive-token', JSON.stringify({ token, exp: Date.now() + (segundos || 3600) * 1000 })); } catch (e) { /* */ } },
+  esquecerToken() { try { localStorage.removeItem('vf-drive-token'); } catch (e) { /* */ } },
+  carregarGIS() {
+    if (window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
+    if (this._gis) return this._gis;
+    this._gis = new Promise((ok, erro) => {
+      const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
+      sc.onload = () => ok(); sc.onerror = () => { this._gis = null; erro(new Error('Não consegui carregar o login do Google (sem internet?)')); };
+      document.head.appendChild(sc);
+    });
+    return this._gis;
+  },
+  // Pede um token. Sem token válido, abre a janela do Google (precisa vir de um toque).
+  pedirToken() {
+    return new Promise((ok, erro) => {
+      this._cliente = google.accounts.oauth2.initTokenClient({
+        client_id: E.drive.clientId, scope: this.ESCOPO,
+        callback: (r) => { if (r.error) return erro(new Error(r.error_description || r.error)); this.guardarToken(r.access_token, r.expires_in); ok(r.access_token); },
+        error_callback: (e) => erro(new Error(e.type === 'popup_closed' ? 'Janela do Google fechada' : e.type === 'popup_failed_to_open' ? 'O celular bloqueou a janela do Google' : (e.message || e.type)))
+      });
+      this._cliente.requestAccessToken({ prompt: '' });
+    });
+  },
+  async api(token, metodo, url, corpo, tipo) {
+    const r = await fetch(url, { method: metodo, headers: Object.assign({ Authorization: 'Bearer ' + token }, tipo ? { 'Content-Type': tipo } : {}), body: corpo });
+    if (r.status === 401) { this.esquecerToken(); const e = new Error('Permissão do Google expirou'); e.status = 401; throw e; }
+    if (!r.ok) { const e = new Error(`Drive respondeu ${r.status}`); e.status = r.status; throw e; }
+    return r.json();
+  },
+  async garantirPasta(token) {
+    if (E.drive.pastaId) {
+      try { const f = await this.api(token, 'GET', `https://www.googleapis.com/drive/v3/files/${E.drive.pastaId}?fields=id,trashed`); if (!f.trashed) return E.drive.pastaId; } catch (e) { if (e.status === 401) throw e; }
+    }
+    const f = await this.api(token, 'POST', 'https://www.googleapis.com/drive/v3/files?fields=id', JSON.stringify({ name: this.PASTA, mimeType: 'application/vnd.google-apps.folder' }), 'application/json');
+    E.drive.pastaId = f.id; E.drive.arquivos = {}; await this.gravarEstado();
+    return f.id;
+  },
+  async gravarArquivo(token, pasta, nome, conteudo) {
+    const id = E.drive.arquivos[nome];
+    if (id) {
+      try { await this.api(token, 'PATCH', `https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media&fields=id`, conteudo, 'text/plain; charset=UTF-8'); return id; }
+      catch (e) { if (e.status === 401) throw e; if (e.status !== 404) throw e; }
+    }
+    const lim = 'vf' + Math.random().toString(36).slice(2);
+    const corpo = `--${lim}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: nome, parents: [pasta], mimeType: 'text/plain' })}\r\n--${lim}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${conteudo}\r\n--${lim}--`;
+    const f = await this.api(token, 'POST', 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', corpo, `multipart/related; boundary=${lim}`);
+    E.drive.arquivos[nome] = f.id; await this.gravarEstado();
+    return f.id;
+  },
+  // interativo = veio de um toque, pode abrir a janela do Google se precisar.
+  async enviar({ interativo = false, avisar = true } = {}) {
+    if (!this.configurado() || this._enviando) return false;
+    if (!navigator.onLine) { if (avisar && interativo) toast('Sem internet. O backup vai para o Drive depois.', 3000); return false; }
+    this._enviando = true;
+    const marcaInicio = E.drive.pendenteDesde;
+    try {
+      let token = this.tokenValido();
+      if (!token) {
+        if (!interativo) return false;
+        await this.carregarGIS(); token = await this.pedirToken();
+      }
+      const conteudo = JSON.stringify(dadosBackup());
+      let pasta;
+      try { pasta = await this.garantirPasta(token); }
+      catch (e) { if (e.status === 401 && interativo) { await this.carregarGIS(); token = await this.pedirToken(); pasta = await this.garantirPasta(token); } else throw e; }
+      await this.gravarArquivo(token, pasta, this.ARQ_ATUAL, conteudo);
+      await this.gravarArquivo(token, pasta, `vida-fitness-backup-${hojeISO()}.txt`, conteudo);
+      const agora = new Date().toISOString();
+      E.drive.ultimoEnvio = agora; E.drive.ultimoErro = null;
+      if (E.drive.pendenteDesde === marcaInicio) E.drive.pendenteDesde = null;
+      await this.gravarEstado();
+      E.ultimoBackup = agora; await DB.gravar('ultimoBackup', agora).catch(() => {});
+      if (avisar) toast('Backup salvo no Drive ☁️');
+      return true;
+    } catch (e) {
+      E.drive.ultimoErro = e.message; await this.gravarEstado();
+      if (avisar) toast('Backup no Drive falhou: ' + e.message, 4000);
+      return false;
+    } finally { this._enviando = false; }
+  },
+  // Depois de concluir treino / salvar corrida: envia sem perguntar.
+  aoRegistrar() { if (this.configurado()) this.enviar({ interativo: true }); },
+  // Ao abrir o app: só envia se já tiver permissão válida (sem abrir janela).
+  emSegundoPlano() { if (this.configurado() && this.pendente()) this.enviar({ interativo: false, avisar: false }); }
+};
 
 /* ---------- importação do plano (.xlsx) ---------- */
 function lerData(v) {
@@ -381,6 +486,11 @@ function htmlItemCorrida(c) {
 }
 
 function avisoBackup() {
+  if (Drive.configurado()) {
+    const p = E.drive.pendenteDesde;
+    if (!p || Date.now() - new Date(p).getTime() < 2 * 3600e3) return '';
+    return `<div class="card alerta"><b class="alerta-txt">Backup no Drive pendente</b><p class="suave">Há registros desde ${new Date(p).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} ainda não enviados.${E.drive.ultimoErro ? ` Último erro: ${esc(E.drive.ultimoErro)}.` : ''}</p><button class="btn-primario btn-largo" id="b-drive-hoje">Enviar agora</button></div>`;
+  }
   const temDados = Object.keys(E.regMusc).length || Object.keys(E.regCorrida).length;
   if (!temDados) return '';
   const dias = E.ultimoBackup ? Math.floor((Date.now() - new Date(E.ultimoBackup).getTime()) / 864e5) : null;
@@ -431,6 +541,7 @@ function telaHoje() {
     for (const p of prox) h += `<div class="dia"><div class="mini">${diaSem(p.d)} ${ddmm(p.d)}</div>${p.m.map(htmlItemSessao).join('')}${p.c.map(htmlItemCorrida).join('')}</div>`;
   }
   app().innerHTML = h; ligar();
+  const bd = $('#b-drive-hoje'); bd && bd.addEventListener('click', async () => { if (await Drive.enviar({ interativo: true })) telaHoje(); });
 }
 
 function telaSemana(segunda) {
@@ -618,7 +729,7 @@ function ligarTreino(s) {
   }));
   ligarNaoFiz(async (motivo) => {
     E.sessoes[s.chave] = { status: 'pulada', motivo, dataReal: s.data, deload: s.deload, marcadoEm: new Date().toISOString(), ex: {} };
-    await salvar('sessoes'); Timer.parar(); toast('Registrado como não feito'); telaTreino(s.chave);
+    await salvar('sessoes'); Timer.parar(); toast('Registrado como não feito'); telaTreino(s.chave); Drive.aoRegistrar();
   });
   const dp = $('[data-acao="desfazer-pulo"]');
   dp && dp.addEventListener('click', async () => { delete E.sessoes[s.chave]; await salvar('sessoes'); telaTreino(s.chave); });
@@ -630,7 +741,7 @@ function ligarTreino(s) {
     if (!E.sessoes[s.chave] && !confirm('Nenhuma série registrada. Concluir mesmo assim?')) return;
     if (faltam && !confirm(`Faltam ${faltam} séries. Concluir assim mesmo?`)) return;
     const meta = garantirMeta(s); meta.status = 'concluida'; meta.fim = new Date().toISOString();
-    await salvar('sessoes'); Timer.parar(); Tela.desligar(); toast('Treino concluído 💪'); ir('hoje');
+    await salvar('sessoes'); Timer.parar(); Tela.desligar(); toast('Treino concluído 💪'); ir('hoje'); Drive.aoRegistrar();
   });
   const reab = $('[data-acao="reabrir"]');
   reab && reab.addEventListener('click', async () => { E.sessoes[s.chave].status = 'andamento'; await salvar('sessoes'); telaTreino(s.chave); });
@@ -693,11 +804,11 @@ function telaCorrida(data) {
     await salvar('regCorrida');
     if (dor !== null && dor >= 4) alert('Dor lateral no joelho ≥4: reduza o volume e avise no projeto.');
     else toast('Corrida salva');
-    ir('semana/' + segundaDe(data));
+    ir('semana/' + segundaDe(data)); Drive.aoRegistrar();
   });
   ligarNaoFiz(async (motivo) => {
     E.regCorrida[data] = { dataPlano: data, data, semana: c.semana, tipo: c.tipo, pulada: true, motivo, ts: new Date().toISOString() };
-    await salvar('regCorrida'); toast('Registrada como não feita'); telaCorrida(data);
+    await salvar('regCorrida'); toast('Registrada como não feita'); telaCorrida(data); Drive.aoRegistrar();
   });
   const ap = $('#c-apagar');
   ap && ap.addEventListener('click', async () => { if (!confirm('Apagar o registro desta corrida?')) return; delete E.regCorrida[data]; await salvar('regCorrida'); telaCorrida(data); });
@@ -722,6 +833,14 @@ function telaMais() {
       <p class="mini">Guarde o backup fora do celular (Drive, email). Restaurar substitui tudo o que está no app.</p>
       <div style="height:8px"></div><button class="btn-perigo btn-largo" id="b-zerar">Apagar todos os registros</button>
       <p class="mini">Use para limpar treinos de teste. O plano fica.</p></div>
+    <div class="card"><h3>Backup automático no Drive</h3>
+      ${Drive.configurado() ? `<p class="suave">${E.drive.ultimoEnvio ? `Último envio: ${new Date(E.drive.ultimoEnvio).toLocaleString('pt-BR')}.` : 'Nenhum envio ainda.'} ${Drive.pendente() ? '<span class="tag laranja">pendente</span>' : '<span class="tag verde">em dia</span>'}</p>
+        ${E.drive.ultimoErro ? `<p class="mini">Último erro: ${esc(E.drive.ultimoErro)}</p>` : ''}
+        <button class="btn-primario btn-largo" id="b-drive">Enviar para o Drive agora</button>
+        ${E.drive.pastaId ? `<p class="mini">Pasta: <a href="https://drive.google.com/drive/folders/${esc(E.drive.pastaId)}" target="_blank" rel="noopener">${Drive.PASTA}</a>. Envia sozinho ao concluir treino, salvar corrida ou marcar "não fiz".</p>` : '<p class="mini">No primeiro envio, o Google pede para você escolher a conta e permitir.</p>'}`
+      : '<p class="suave">Ainda não ligado. Cole o ID do cliente do Google Cloud abaixo.</p>'}
+      <label for="i-client">ID do cliente (Google Cloud)</label><input id="i-client" autocomplete="off" spellcheck="false" placeholder="....apps.googleusercontent.com" value="${esc(E.drive.clientId)}">
+      <div style="height:8px"></div><button class="btn-largo" id="b-client">Salvar ID</button></div>
     <div class="card"><h3>Exportar registros (CSV)</h3>
       <div class="grade2"><button id="b-csv-m">Musculação</button><button id="b-csv-c">Corrida</button></div>
       <p class="mini">Mesmas colunas das abas Registro_* da planilha.</p></div>
@@ -757,6 +876,14 @@ function telaMais() {
     } catch (err) { alert('Não consegui importar:\n\n' + err.message); e.target.value = ''; }
   });
   $('#b-backup').addEventListener('click', fazerBackup);
+  const bdr = $('#b-drive'); bdr && bdr.addEventListener('click', async () => { await Drive.enviar({ interativo: true }); telaMais(); });
+  $('#b-client').addEventListener('click', async () => {
+    const v = $('#i-client').value.trim();
+    if (v && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(v)) { alert('Esse não parece um ID do cliente. Ele termina em .apps.googleusercontent.com'); return; }
+    if (v !== E.drive.clientId) { E.drive.clientId = v; E.drive.pastaId = null; E.drive.arquivos = {}; E.drive.ultimoErro = null; Drive.esquecerToken(); Drive._cliente = null; }
+    if (v && !E.drive.pendenteDesde) E.drive.pendenteDesde = new Date().toISOString();
+    await Drive.gravarEstado(); toast(v ? 'ID salvo' : 'Backup no Drive desligado'); telaMais();
+  });
   $('#b-vibra').addEventListener('click', () => { Timer.desbloquearSom(); const ok = vibrar(); Timer.alertarSom(); toast(ok ? 'Pedido de vibração enviado. Vibrou?' : 'Este navegador recusou a vibração', 3500); });
   $('#b-notif').addEventListener('click', async () => {
     if (!('Notification' in window)) { alert('Este navegador não tem notificações.'); return; }
@@ -806,8 +933,11 @@ async function baixar(nome, conteudo, tipo) {
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   return true;
 }
+function dadosBackup() {
+  return { app: 'vida-fitness', versao: 1, versaoApp: VERSAO_APP, exportadoEm: new Date().toISOString(), plano: E.plano, config: E.config, regMusc: E.regMusc, sessoes: E.sessoes, regCorrida: E.regCorrida };
+}
 async function fazerBackup() {
-  const b = { app: 'vida-fitness', versao: 1, versaoApp: VERSAO_APP, exportadoEm: new Date().toISOString(), plano: E.plano, config: E.config, regMusc: E.regMusc, sessoes: E.sessoes, regCorrida: E.regCorrida };
+  const b = dadosBackup();
   // .txt: o Android só deixa compartilhar (Drive, email) alguns tipos de arquivo; .json não está entre eles.
   const ok = await baixar(`vida-fitness-backup-${hojeISO()}.txt`, JSON.stringify(b), 'text/plain');
   if (ok) { E.ultimoBackup = new Date().toISOString(); await salvar('ultimoBackup'); toast('Backup gerado'); if (location.hash === '#mais') telaMais(); }
@@ -853,6 +983,9 @@ async function iniciar() {
   window.addEventListener('hashchange', rota);
   Timer.restaurar();
   rota();
+  Drive.emSegundoPlano();
+  window.addEventListener('online', () => Drive.emSegundoPlano());
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') Drive.emSegundoPlano(); });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     try {
       const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
