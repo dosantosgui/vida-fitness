@@ -2,7 +2,7 @@
    O app NÃO cria nem altera treinos: só importa o plano e registra a execução. */
 'use strict';
 
-const VERSAO_APP = '1.0.8';
+const VERSAO_APP = '1.0.9';
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const DIAS_LONGOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
@@ -113,16 +113,27 @@ const Drive = {
     return new Promise((ok, erro) => {
       this._cliente = google.accounts.oauth2.initTokenClient({
         client_id: E.drive.clientId, scope: this.ESCOPO,
-        callback: (r) => { if (r.error) return erro(new Error(r.error_description || r.error)); this.guardarToken(r.access_token, r.expires_in); ok(r.access_token); },
+        callback: (r) => {
+          if (r.error) return erro(new Error(r.error_description || r.error));
+          if (!google.accounts.oauth2.hasGrantedAllScopes(r, this.ESCOPO)) { this._pedirConsentimento = true; return erro(new Error('O acesso ao Drive não foi marcado na janela do Google')); }
+          this._pedirConsentimento = false; this.guardarToken(r.access_token, r.expires_in); ok(r.access_token);
+        },
         error_callback: (e) => erro(new Error(e.type === 'popup_closed' ? 'Janela do Google fechada' : e.type === 'popup_failed_to_open' ? 'O celular bloqueou a janela do Google' : (e.message || e.type)))
       });
-      this._cliente.requestAccessToken({ prompt: '' });
+      this._cliente.requestAccessToken({ prompt: this._pedirConsentimento ? 'consent' : '' });
     });
   },
   async api(token, metodo, url, corpo, tipo) {
     const r = await fetch(url, { method: metodo, headers: Object.assign({ Authorization: 'Bearer ' + token }, tipo ? { 'Content-Type': tipo } : {}), body: corpo });
     if (r.status === 401) { this.esquecerToken(); const e = new Error('Permissão do Google expirou'); e.status = 401; throw e; }
-    if (!r.ok) { const e = new Error(`Drive respondeu ${r.status}`); e.status = r.status; throw e; }
+    if (!r.ok) {
+      let motivo = '', msg = '';
+      try { const j = await r.json(); motivo = j.error?.errors?.[0]?.reason || j.error?.status || ''; msg = j.error?.message || ''; } catch (x) { /* */ }
+      let texto = `Drive respondeu ${r.status}${motivo ? ' (' + motivo + ')' : ''}`;
+      if (/accessNotConfigured|SERVICE_DISABLED/i.test(motivo + msg)) texto = 'A Google Drive API não está ativada no projeto do Google Cloud';
+      else if (/insufficient|SCOPE/i.test(motivo + msg)) { texto = 'O acesso ao Drive não foi marcado na janela do Google'; this.esquecerToken(); this._pedirConsentimento = true; }
+      const e = new Error(texto); e.status = r.status; e.motivo = motivo; throw e;
+    }
     return r.json();
   },
   async garantirPasta(token) {

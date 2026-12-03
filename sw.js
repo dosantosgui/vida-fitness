@@ -1,5 +1,5 @@
 // Service worker: guarda o app no celular para funcionar sem internet.
-const VERSAO = 'vf-v9';
+const VERSAO = 'vf-v10';
 const ARQUIVOS = [
   './',
   './index.html',
