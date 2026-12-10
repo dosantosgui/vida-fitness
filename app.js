@@ -2,7 +2,7 @@
    O app NÃO cria nem altera treinos: só importa o plano e registra a execução. */
 'use strict';
 
-const VERSAO_APP = '1.0.9';
+const VERSAO_APP = '1.1.0';
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const DIAS_LONGOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
@@ -191,6 +191,51 @@ const Drive = {
   aoRegistrar() { if (this.configurado()) this.enviar({ interativo: true }); },
   // Ao abrir o app: só envia se já tiver permissão válida (sem abrir janela).
   emSegundoPlano() { if (this.configurado() && this.pendente()) this.enviar({ interativo: false, avisar: false }); }
+};
+
+
+/* ---------- plano publicado (plano.json no GitHub Pages) ----------
+   A conversa de treinos publica plano.json no repositório. Ao abrir com internet,
+   o app compara "atualizadoEm" com o plano atual e oferece a troca (registros ficam). */
+const PlanoRemoto = {
+  _checando: false,
+  marcaAtual() { return E.plano ? (E.plano.atualizadoEm || E.plano.importadoEm || '') : ''; },
+  validar(j) {
+    if (!j || j.app !== 'vida-fitness' || j.tipo !== 'plano') throw new Error('plano.json sem app "vida-fitness" / tipo "plano"');
+    if (!j.atualizadoEm || isNaN(new Date(j.atualizadoEm))) throw new Error('plano.json sem "atualizadoEm" válido');
+    if (!j.exercicios || !Array.isArray(j.musc) || !Array.isArray(j.corrida)) throw new Error('plano.json sem exercicios/musc/corrida');
+    const erros = [];
+    j.musc.forEach((r, i) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(r.data || '')) erros.push(`musc[${i}]: data inválida`);
+      if (!j.exercicios[r.id]) erros.push(`musc[${i}]: ID ${r.id} não existe em exercicios`);
+      if (!r.sessao) erros.push(`musc[${i}]: sem sessao`);
+    });
+    j.corrida.forEach((r, i) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(r.data || '')) erros.push(`corrida[${i}]: data inválida`); });
+    if (erros.length) throw new Error(erros.slice(0, 5).join('\n'));
+    return { importadoEm: new Date().toISOString(), atualizadoEm: j.atualizadoEm, nota: j.nota || '', arquivo: 'plano.json', exercicios: j.exercicios, musc: j.musc, corrida: j.corrida };
+  },
+  async verificar({ manual = false } = {}) {
+    if (this._checando || location.protocol === 'file:') return;
+    if (!navigator.onLine) { if (manual) toast('Sem internet'); return; }
+    this._checando = true;
+    try {
+      const r = await fetch('plano.json?t=' + Date.now(), { cache: 'no-store' });
+      if (r.status === 404) { if (manual) toast('Nenhum plano publicado ainda'); return; }
+      if (!r.ok) throw new Error('servidor respondeu ' + r.status);
+      const j = await r.json();
+      const novo = this.validar(j);
+      if (new Date(novo.atualizadoEm) <= new Date(this.marcaAtual() || 0)) { if (manual) toast('O plano já está atualizado'); return; }
+      let recusado = null; try { recusado = localStorage.getItem('vf-plano-recusado'); } catch (x) { /* */ }
+      if (!manual && recusado === novo.atualizadoEm) return;
+      const nS = new Set(novo.musc.map((x) => `${x.data}_${x.sessao}`)).size;
+      const msg = `Plano novo disponível (${new Date(novo.atualizadoEm).toLocaleString('pt-BR')}).${novo.nota ? '\n\n' + novo.nota : ''}\n\n${Object.keys(novo.exercicios).length} exercícios, ${nS} treinos de musculação, ${novo.corrida.length} corridas.\n\nAtualizar agora? Seus registros continuam.`;
+      if (!confirm(msg)) { try { localStorage.setItem('vf-plano-recusado', novo.atualizadoEm); } catch (x) { /* */ } if (manual) toast('Mantido o plano atual'); return; }
+      E.plano = novo; await salvar('plano');
+      toast('Plano atualizado', 3000); rota();
+    } catch (e) {
+      if (manual) alert('Não consegui buscar o plano publicado:\n\n' + e.message);
+    } finally { this._checando = false; }
+  }
 };
 
 /* ---------- importação do plano (.xlsx) ---------- */
@@ -836,7 +881,9 @@ function telaMais() {
   app().innerHTML = `<h1>Mais</h1>
     <div class="card"><h3>Plano</h3>${resumo}
       <label for="f-plano">Arquivo da planilha (.xlsx)</label><input type="file" id="f-plano" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
-      <p class="mini">Reimportar troca só o plano. Seus registros ficam.</p></div>
+      <p class="mini">Reimportar troca só o plano. Seus registros ficam.</p>
+      <button class="btn-largo" id="b-plano-remoto">Buscar plano novo</button>
+      <p class="mini">O app também busca sozinho ao abrir com internet.${p && p.atualizadoEm ? ` Plano publicado em ${new Date(p.atualizadoEm).toLocaleString('pt-BR')}.` : ''}</p></div>
     <div class="card"><h3>Backup</h3>
       <p class="suave">${nM} séries e ${nC} corridas registradas. ${E.ultimoBackup ? `Último backup: ${new Date(E.ultimoBackup).toLocaleDateString('pt-BR')}.` : 'Nenhum backup ainda.'}</p>
       <button class="btn-primario btn-largo" id="b-backup">Fazer backup</button>
@@ -887,6 +934,7 @@ function telaMais() {
     } catch (err) { alert('Não consegui importar:\n\n' + err.message); e.target.value = ''; }
   });
   $('#b-backup').addEventListener('click', fazerBackup);
+  $('#b-plano-remoto').addEventListener('click', () => PlanoRemoto.verificar({ manual: true }));
   const bdr = $('#b-drive'); bdr && bdr.addEventListener('click', async () => { await Drive.enviar({ interativo: true }); telaMais(); });
   $('#b-client').addEventListener('click', async () => {
     const v = $('#i-client').value.trim();
@@ -995,8 +1043,9 @@ async function iniciar() {
   Timer.restaurar();
   rota();
   Drive.emSegundoPlano();
+  PlanoRemoto.verificar();
   window.addEventListener('online', () => Drive.emSegundoPlano());
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') Drive.emSegundoPlano(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { Drive.emSegundoPlano(); PlanoRemoto.verificar(); } });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     try {
       const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });

@@ -1,5 +1,5 @@
 // Service worker: guarda o app no celular para funcionar sem internet.
-const VERSAO = 'vf-v10';
+const VERSAO = 'vf-v11';
 const ARQUIVOS = [
   './',
   './index.html',
@@ -33,6 +33,7 @@ self.addEventListener('message', (e) => {
 // Primeiro o que está guardado; sem internet, funciona igual.
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  if (new URL(e.request.url).pathname.endsWith('/plano.json')) return; // plano publicado: sempre da rede
   e.respondWith(
     caches.match(e.request, { ignoreSearch: true }).then((r) => r || fetch(e.request))
   );
