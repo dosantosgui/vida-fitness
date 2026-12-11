@@ -2,7 +2,7 @@
    O app NÃO cria nem altera treinos: só importa o plano e registra a execução. */
 'use strict';
 
-const VERSAO_APP = '1.2.2';
+const VERSAO_APP = '1.2.3';
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const DIAS_LONGOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
@@ -281,7 +281,7 @@ function htmlDietaSemana(segunda) {
   const m = metaDietaDe(segunda) || metaDietaDe(somaDias(segunda, 6));
   if (!m) return E.dieta ? '' : '<div class="card"><p class="mini">Metas da dieta chegam ao abrir o app com internet.</p></div>';
   const w = m.w; const mfp = E.dieta.mfp;
-  const pesos = []; for (let i = 0; i < 7; i++) { const x = E.peso[somaDias(segunda, i)]; if (x) pesos.push(x.kg); }
+  const pesos = []; for (let i = 0; i < 7; i++) { const x = E.peso[somaDias(segunda, i)]; if (x && x.kg) pesos.push(x.kg); }
   const media = pesos.length ? pesos.reduce((a, b) => a + b, 0) / pesos.length : null;
   return `<div class="card"><div class="linha entre"><b>Dieta da semana</b>${w.rotulo ? `<span class="tag${w.deload ? ' laranja' : ''}">${esc(w.rotulo)}</span>` : ''}</div>
     <p style="margin:6px 0"><b>${w.kcal.toLocaleString('pt-BR')} kcal/dia</b></p>
@@ -299,17 +299,19 @@ function textoMFP(aj, curto) {
 function htmlDietaDia(d) {
   const m = metaDietaDe(d); const partes = [];
   if (m && m.carboDia != null) partes.push(`🍽 ${(m.w.kcal + m.aj * 4).toLocaleString('pt-BR')} kcal · Carbo ${fmtNum(m.carboDia)} g${m.aj ? ` (${m.aj > 0 ? '+' : '−'}${Math.abs(m.aj)})` : ''} · ${textoMFP(m.aj, true)}`);
-  if (ehDiaPesar(d)) partes.push(E.peso[d] ? `⚖️ ${fmtNum(E.peso[d].kg)} kg ✓` : '⚖️ Pesar');
-  else if (E.peso[d]) partes.push(`⚖️ ${fmtNum(E.peso[d].kg)} kg`);
+  const pz = E.peso[d];
+  if (pz && pz.naoPesou) partes.push('⚖️ <span style="color:var(--vermelho)">✗ não pesou</span>');
+  else if (ehDiaPesar(d)) partes.push(pz ? `⚖️ ${fmtNum(pz.kg)} kg ✓` : '⚖️ Pesar');
+  else if (pz) partes.push(`⚖️ ${fmtNum(pz.kg)} kg`);
   return partes.length ? `<div class="mini" style="padding:2px 0 4px">${partes.join(' · ')}</div>` : '';
 }
 function mediaPeso(fim, dias) {
-  const v = []; for (let i = 0; i < dias; i++) { const x = E.peso[somaDias(fim, -i)]; if (x) v.push(x.kg); }
+  const v = []; for (let i = 0; i < dias; i++) { const x = E.peso[somaDias(fim, -i)]; if (x && x.kg) v.push(x.kg); }
   return v.length ? { media: v.reduce((a, b) => a + b, 0) / v.length, n: v.length } : null;
 }
 function htmlDietaHoje(hoje) {
   const m = metaDietaDe(hoje);
-  const pesoHoje = E.peso[hoje]?.kg;
+  const pesoHoje = E.peso[hoje]?.kg; const naoPesouHoje = !!E.peso[hoje]?.naoPesou;
   const a = mediaPeso(hoje, 7); const b = mediaPeso(somaDias(hoje, -7), 7);
   const dif = a && b ? a.media - b.media : null;
   let h = `<h2>Dieta</h2><div class="card">`;
@@ -324,8 +326,11 @@ function htmlDietaHoje(hoje) {
     h += `<p class="suave">${E.dieta ? 'Sem meta de dieta para hoje.' : 'Metas da dieta chegam ao abrir o app com internet.'}</p>`;
   }
   const prox = proximaPesagem(hoje);
+  const faltas = [];
+  for (let i = 6; i >= 1; i--) { const d = somaDias(hoje, -i); if (ehDiaPesar(d) && !E.peso[d]) faltas.push(d); }
+  if (faltas.length) h += `<div style="height:8px"></div><p class="mini">Sem pesagem: ${faltas.map((d) => `${diaSem(d)} ${ddmm(d)} <button class="btn-peq" data-naopesou="${d}">Não pesei</button>`).join(' ')}</p>`;
   h += ehDiaPesar(hoje)
-    ? `<div style="height:8px"></div><p>${pesoHoje ? '⚖️ Pesagem de hoje feita ✓' : '<b class="alerta-txt">⚖️ Hoje é dia de pesar</b> <span class="mini">(ao acordar, depois do banheiro)</span>'}</p>`
+    ? `<div style="height:8px"></div><p>${pesoHoje ? '⚖️ Pesagem de hoje feita ✓' : naoPesouHoje ? '⚖️ <span style="color:var(--vermelho)">✗ Hoje não deu para pesar</span> <button class="btn-peq" id="p-desfazer">Desfazer</button>' : '<b class="alerta-txt">⚖️ Hoje é dia de pesar</b> <span class="mini">(ao acordar, depois do banheiro)</span> <button class="btn-peq" data-naopesou="' + hoje + '">Não consegui</button>'}</p>`
     : `<div style="height:8px"></div><p class="mini">⚖️ Próxima pesagem: ${prox ? `${DIAS_LONGOS[dataDe(prox).getDay()]} ${ddmm(prox)}` : '—'} · dias: ${nomesPesagem()}</p>`;
   h += `<label for="p-kg">Peso em jejum hoje (kg)</label>
     <div class="linha"><input id="p-kg" inputmode="decimal" placeholder="ex.: 95,4" value="${pesoHoje ? fmtNum(pesoHoje) : ''}"><button class="btn-peq" id="p-salvar">${pesoHoje ? 'Corrigir' : 'Salvar'}</button></div>
@@ -333,10 +338,15 @@ function htmlDietaHoje(hoje) {
   return h;
 }
 function ligarPeso(hoje) {
+  $$('[data-naopesou]').forEach((b) => b.addEventListener('click', async () => {
+    E.peso[b.dataset.naopesou] = { naoPesou: true, ts: new Date().toISOString() }; await salvar('peso');
+    toast('Registrado: não pesou'); telaHoje(); Drive.aoRegistrar();
+  }));
+  const dz = $('#p-desfazer'); dz && dz.addEventListener('click', async () => { delete E.peso[hoje]; await salvar('peso'); telaHoje(); });
   const bt = $('#p-salvar'); if (!bt) return;
   bt.addEventListener('click', async () => {
     const kg = lerNum($('#p-kg').value);
-    if (kg === null) { if (E.peso[hoje]) { delete E.peso[hoje]; await salvar('peso'); toast('Peso de hoje apagado'); telaHoje(); } return; }
+    if (kg === null) { if (E.peso[hoje] && E.peso[hoje].kg) { delete E.peso[hoje]; await salvar('peso'); toast('Peso de hoje apagado'); telaHoje(); } return; }
     if (kg < 40 || kg > 200) { toast('Peso fora do esperado'); return; }
     E.peso[hoje] = { kg, ts: new Date().toISOString() }; await salvar('peso');
     toast('Peso salvo'); telaHoje(); Drive.aoRegistrar();
