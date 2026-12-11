@@ -2,7 +2,7 @@
    O app NÃO cria nem altera treinos: só importa o plano e registra a execução. */
 'use strict';
 
-const VERSAO_APP = '1.1.0';
+const VERSAO_APP = '1.2.0';
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const DIAS_LONGOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
@@ -73,10 +73,12 @@ async function carregar() {
   E.regMusc = (await DB.ler('regMusc')) || {};
   E.sessoes = (await DB.ler('sessoes')) || {};
   E.regCorrida = (await DB.ler('regCorrida')) || {};
+  E.peso = (await DB.ler('peso')) || {};
+  E.dieta = (await DB.ler('dieta')) || null;
   E.ultimoBackup = (await DB.ler('ultimoBackup')) || null;
   E.drive = Object.assign({ clientId: '', pastaId: null, arquivos: {}, pendenteDesde: null, ultimoEnvio: null, ultimoErro: null }, (await DB.ler('drive')) || {});
 }
-const CHAVES_DADOS = ['plano', 'config', 'regMusc', 'sessoes', 'regCorrida'];
+const CHAVES_DADOS = ['plano', 'config', 'regMusc', 'sessoes', 'regCorrida', 'peso', 'dieta'];
 const salvar = (chave) => DB.gravar(chave, E[chave]).then(() => { if (CHAVES_DADOS.includes(chave)) Drive.marcarPendente(); }).catch((e) => { alert('Erro ao salvar: ' + e.message); });
 
 
@@ -237,6 +239,74 @@ const PlanoRemoto = {
     } finally { this._checando = false; }
   }
 };
+
+
+/* ---------- dieta (dieta.json publicado) e peso ----------
+   As metas vêm de dieta.json (publicado pela conversa de nutrição). O app troca sozinho
+   quando atualizadoEm é mais novo. A comida continua no MyFitnessPal. */
+const DIAS_CHAVE = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sab'];
+const DietaRemota = {
+  _checando: false,
+  validar(j) {
+    if (!j || j.app !== 'vida-fitness' || j.tipo !== 'dieta') throw new Error('dieta.json sem app/tipo');
+    if (!j.atualizadoEm || isNaN(new Date(j.atualizadoEm)) || !Array.isArray(j.semanas)) throw new Error('dieta.json incompleto');
+    j.semanas.forEach((w, i) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(w.inicio || '') || !/^\d{4}-\d{2}-\d{2}$/.test(w.fim || '') || !(w.kcal > 0)) throw new Error(`semanas[${i}] inválida`); });
+    return j;
+  },
+  async verificar() {
+    if (this._checando || location.protocol === 'file:' || !navigator.onLine) return;
+    this._checando = true;
+    try {
+      const r = await fetch('dieta.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return;
+      const j = this.validar(await r.json());
+      if (E.dieta && new Date(j.atualizadoEm) <= new Date(E.dieta.atualizadoEm)) return;
+      const tinha = !!E.dieta; E.dieta = j; await salvar('dieta');
+      if (tinha) toast('Metas da dieta atualizadas', 3000);
+      if (location.hash === '' || location.hash === '#hoje') telaHoje();
+    } catch (e) { /* sem internet ou arquivo inválido: mantém o que tem */ } finally { this._checando = false; }
+  }
+};
+function metaDietaDe(iso) {
+  const d = E.dieta; if (!d) return null;
+  const w = d.semanas.find((x) => iso >= x.inicio && iso <= x.fim); if (!w) return null;
+  const aj = (d.carboDia || {})[DIAS_CHAVE[dataDe(iso).getDay()]] || 0;
+  return { w, aj, carboDia: w.c != null ? w.c + aj : null };
+}
+function mediaPeso(fim, dias) {
+  const v = []; for (let i = 0; i < dias; i++) { const x = E.peso[somaDias(fim, -i)]; if (x) v.push(x.kg); }
+  return v.length ? { media: v.reduce((a, b) => a + b, 0) / v.length, n: v.length } : null;
+}
+function htmlDietaHoje(hoje) {
+  const m = metaDietaDe(hoje);
+  const pesoHoje = E.peso[hoje]?.kg;
+  const a = mediaPeso(hoje, 7); const b = mediaPeso(somaDias(hoje, -7), 7);
+  const dif = a && b ? a.media - b.media : null;
+  let h = `<h2>Dieta</h2><div class="card">`;
+  if (m) {
+    const w = m.w; const mfp = E.dieta.mfp;
+    h += `<div class="linha entre"><b>${w.kcal.toLocaleString("pt-BR")} kcal</b>${w.rotulo ? `<span class="tag${w.deload ? ' laranja' : ''}">${esc(w.rotulo)}</span>` : ''}</div>
+      ${w.p != null ? `<p class="suave">Proteína ${fmtNum(w.p)} g · Carbo <b>${fmtNum(m.carboDia)} g</b>${m.aj ? ` (${m.aj > 0 ? "+" : "−"}${Math.abs(m.aj)} g hoje)` : ''} · Gordura ${fmtNum(w.g)} g</p>` : ''}
+      ${mfp ? `<p class="mini">MyFitnessPal: meta ${w.kcal.toLocaleString("pt-BR")} kcal · P${mfp.p} / C${mfp.c} / G${mfp.g}</p>` : ''}
+      ${w.obs ? `<p class="obs-plano">${esc(w.obs)}</p>` : ''}`;
+  } else {
+    h += `<p class="suave">${E.dieta ? 'Sem meta de dieta para hoje.' : 'Metas da dieta chegam ao abrir o app com internet.'}</p>`;
+  }
+  h += `<div style="height:8px"></div><label for="p-kg">Peso em jejum hoje (kg)</label>
+    <div class="linha"><input id="p-kg" inputmode="decimal" placeholder="ex.: 95,4" value="${pesoHoje ? fmtNum(pesoHoje) : ''}"><button class="btn-peq" id="p-salvar">${pesoHoje ? 'Corrigir' : 'Salvar'}</button></div>
+    <p class="mini">${a ? `Média 7 dias: <b>${fmtNum(Math.round(a.media * 10) / 10)} kg</b> (${a.n} pesagens)` : 'Pese-se ao acordar, 3× por semana ou mais.'}${dif !== null ? ` · ${dif <= 0 ? '' : '+'}${fmtNum(Math.round(dif * 10) / 10)} kg vs. semana anterior` : ''}</p></div>`;
+  return h;
+}
+function ligarPeso(hoje) {
+  const bt = $('#p-salvar'); if (!bt) return;
+  bt.addEventListener('click', async () => {
+    const kg = lerNum($('#p-kg').value);
+    if (kg === null) { if (E.peso[hoje]) { delete E.peso[hoje]; await salvar('peso'); toast('Peso de hoje apagado'); telaHoje(); } return; }
+    if (kg < 40 || kg > 200) { toast('Peso fora do esperado'); return; }
+    E.peso[hoje] = { kg, ts: new Date().toISOString() }; await salvar('peso');
+    toast('Peso salvo'); telaHoje(); Drive.aoRegistrar();
+  });
+}
 
 /* ---------- importação do plano (.xlsx) ---------- */
 function lerData(v) {
@@ -565,6 +635,7 @@ function telaHoje() {
   const ms = sessoesDoDia(hoje); const cs = corridaDoDia(hoje);
   let h = `<h1>Hoje</h1><p class="suave">${DIAS_LONGOS[dataDe(hoje).getDay()]}, ${ddmm(hoje)}${semAtual ? ` · <span class="tag verde">Semana ${semAtual.semana}</span>` : ''}</p>`;
   h += avisoBackup();
+  h += htmlDietaHoje(hoje);
   const pend = [];
   for (let i = 7; i >= 1; i--) {
     const d = somaDias(hoje, -i);
@@ -596,7 +667,7 @@ function telaHoje() {
     h += `<h2>Próximos</h2>`;
     for (const p of prox) h += `<div class="dia"><div class="mini">${diaSem(p.d)} ${ddmm(p.d)}</div>${p.m.map(htmlItemSessao).join('')}${p.c.map(htmlItemCorrida).join('')}</div>`;
   }
-  app().innerHTML = h; ligar();
+  app().innerHTML = h; ligar(); ligarPeso(hoje);
   const bd = $('#b-drive-hoje'); bd && bd.addEventListener('click', async () => { if (await Drive.enviar({ interativo: true })) telaHoje(); });
 }
 
@@ -968,8 +1039,8 @@ function telaMais() {
       const nm = Object.keys(b.regMusc || {}).length; const nc = Object.keys(b.regCorrida || {}).length;
       if (!confirm(`Restaurar backup de ${new Date(b.exportadoEm).toLocaleString('pt-BR')}?\n\n${nm} séries e ${nc} corridas.\n\nIsso substitui tudo o que está no app agora.`)) { e.target.value = ''; return; }
       E.plano = b.plano || null; E.config = Object.assign(structuredClone(CONFIG_PADRAO), b.config || {});
-      E.regMusc = b.regMusc || {}; E.sessoes = b.sessoes || {}; E.regCorrida = b.regCorrida || {};
-      await Promise.all(['plano', 'config', 'regMusc', 'sessoes', 'regCorrida'].map(salvar));
+      E.regMusc = b.regMusc || {}; E.sessoes = b.sessoes || {}; E.regCorrida = b.regCorrida || {}; E.peso = b.peso || {}; E.dieta = b.dieta || E.dieta;
+      await Promise.all(['plano', 'config', 'regMusc', 'sessoes', 'regCorrida', 'peso', 'dieta'].map(salvar));
       toast('Backup restaurado'); telaMais();
     } catch (err) { alert('Não consegui restaurar:\n\n' + err.message); e.target.value = ''; }
   });
@@ -993,7 +1064,7 @@ async function baixar(nome, conteudo, tipo) {
   return true;
 }
 function dadosBackup() {
-  return { app: 'vida-fitness', versao: 1, versaoApp: VERSAO_APP, exportadoEm: new Date().toISOString(), plano: E.plano, config: E.config, regMusc: E.regMusc, sessoes: E.sessoes, regCorrida: E.regCorrida };
+  return { app: 'vida-fitness', versao: 1, versaoApp: VERSAO_APP, exportadoEm: new Date().toISOString(), plano: E.plano, config: E.config, regMusc: E.regMusc, sessoes: E.sessoes, regCorrida: E.regCorrida, peso: E.peso, dieta: E.dieta };
 }
 async function fazerBackup() {
   const b = dadosBackup();
@@ -1044,8 +1115,9 @@ async function iniciar() {
   rota();
   Drive.emSegundoPlano();
   PlanoRemoto.verificar();
+  DietaRemota.verificar();
   window.addEventListener('online', () => Drive.emSegundoPlano());
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { Drive.emSegundoPlano(); PlanoRemoto.verificar(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { Drive.emSegundoPlano(); PlanoRemoto.verificar(); DietaRemota.verificar(); } });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     try {
       const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
