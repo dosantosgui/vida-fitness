@@ -2,7 +2,7 @@
    O app NÃO cria nem altera treinos: só importa o plano e registra a execução. */
 'use strict';
 
-const VERSAO_APP = '1.2.1';
+const VERSAO_APP = '1.2.2';
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const DIAS_LONGOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
@@ -289,9 +289,16 @@ function htmlDietaSemana(segunda) {
     <p class="mini">Ajuste de cada dia (kcal e carbo) aparece em cada dia abaixo. A média da semana fica igual. ${w.obs ? esc(w.obs) : ''}</p>
     <p class="mini">⚖️ Pesar ao acordar: <b>${nomesPesagem()}</b>${media !== null ? ` · média da semana ${fmtNum(Math.round(media * 10) / 10)} kg (${pesos.length})` : ''}</p></div>`;
 }
+function textoMFP(aj, curto) {
+  if (!aj) return curto ? 'MFP: bater a meta' : 'Feche o dia <b>na meta</b> (kcal e carbo).';
+  const k = Math.abs(aj * 4), g = Math.abs(aj);
+  if (curto) return aj < 0 ? `MFP: sobrar ${k} kcal` : `MFP: passar ${k} kcal`;
+  return aj < 0 ? `Feche o dia com <b>${k} kcal e ${g} g de carbo sobrando</b>. "Restante" do MFP ≈ +${k} kcal / +${g} g.`
+    : `Feche o dia <b>${k} kcal e ${g} g de carbo acima</b> da meta. "Restante" do MFP ≈ −${k} kcal / −${g} g. Normal o aviso vermelho.`;
+}
 function htmlDietaDia(d) {
   const m = metaDietaDe(d); const partes = [];
-  if (m && m.carboDia != null) partes.push(`🍽 ${(m.w.kcal + m.aj * 4).toLocaleString('pt-BR')} kcal · Carbo ${fmtNum(m.carboDia)} g${m.aj ? ` (${m.aj > 0 ? '+' : '−'}${Math.abs(m.aj)})` : ''}`);
+  if (m && m.carboDia != null) partes.push(`🍽 ${(m.w.kcal + m.aj * 4).toLocaleString('pt-BR')} kcal · Carbo ${fmtNum(m.carboDia)} g${m.aj ? ` (${m.aj > 0 ? '+' : '−'}${Math.abs(m.aj)})` : ''} · ${textoMFP(m.aj, true)}`);
   if (ehDiaPesar(d)) partes.push(E.peso[d] ? `⚖️ ${fmtNum(E.peso[d].kg)} kg ✓` : '⚖️ Pesar');
   else if (E.peso[d]) partes.push(`⚖️ ${fmtNum(E.peso[d].kg)} kg`);
   return partes.length ? `<div class="mini" style="padding:2px 0 4px">${partes.join(' · ')}</div>` : '';
@@ -311,7 +318,7 @@ function htmlDietaHoje(hoje) {
     h += `<div class="linha entre"><b>${(w.kcal + m.aj * 4).toLocaleString("pt-BR")} kcal hoje</b>${w.rotulo ? `<span class="tag${w.deload ? ' laranja' : ''}">${esc(w.rotulo)}</span>` : ''}</div>
       ${w.p != null ? `<p class="suave">Proteína ${fmtNum(w.p)} g · Carbo <b>${fmtNum(m.carboDia)} g</b>${m.aj ? ` (${m.aj > 0 ? "+" : "−"}${Math.abs(m.aj)} g hoje)` : ''} · Gordura ${fmtNum(w.g)} g</p>` : ''}
       ${m.aj ? `<p class="mini">Ajuste do dia: ${m.aj > 0 ? '+' : '−'}${Math.abs(m.aj)} g de carbo (${m.aj > 0 ? '+' : '−'}${Math.abs(m.aj * 4)} kcal) sobre a média da semana.</p>` : ''}
-      ${mfp ? `<p class="mini">MyFitnessPal: meta ${w.kcal.toLocaleString("pt-BR")} kcal · P${mfp.p} / C${mfp.c} / G${mfp.g}</p>` : ''}
+      ${mfp ? `<div class="card" style="margin:8px 0 0;padding:10px"><b>MyFitnessPal hoje</b><p class="mini" style="margin:4px 0">Meta fixa: ${w.kcal.toLocaleString("pt-BR")} kcal · P${mfp.p} / C${mfp.c} / G${mfp.g} (não mexa)</p><p class="suave" style="margin:0">${textoMFP(m.aj)}</p></div>` : ''}
       ${w.obs ? `<p class="obs-plano">${esc(w.obs)}</p>` : ''}`;
   } else {
     h += `<p class="suave">${E.dieta ? 'Sem meta de dieta para hoje.' : 'Metas da dieta chegam ao abrir o app com internet.'}</p>`;
