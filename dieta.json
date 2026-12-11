@@ -1,7 +1,7 @@
 {
  "app": "vida-fitness",
  "tipo": "dieta",
- "atualizadoEm": "2026-12-11T12:00:00Z",
+ "atualizadoEm": "2026-12-11T15:40:00Z",
  "fonte": "knowledge/nutricao/periodizacao.md",
  "mfp": {
   "p": 30,
@@ -100,5 +100,10 @@
    "deload": true,
    "obs": "Sinais de baixa energia? Fazer a semana em manutenção (~2.750 kcal)."
   }
+ ],
+ "diasPesagem": [
+  "seg",
+  "qua",
+  "sex"
  ]
 }

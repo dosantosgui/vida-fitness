@@ -2,7 +2,7 @@
    O app NÃO cria nem altera treinos: só importa o plano e registra a execução. */
 'use strict';
 
-const VERSAO_APP = '1.2.0';
+const VERSAO_APP = '1.2.1';
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const DIAS_LONGOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
@@ -273,6 +273,29 @@ function metaDietaDe(iso) {
   const aj = (d.carboDia || {})[DIAS_CHAVE[dataDe(iso).getDay()]] || 0;
   return { w, aj, carboDia: w.c != null ? w.c + aj : null };
 }
+const diasPesagem = () => (E.dieta && Array.isArray(E.dieta.diasPesagem) && E.dieta.diasPesagem.length ? E.dieta.diasPesagem : ['seg', 'qua', 'sex']);
+const ehDiaPesar = (iso) => diasPesagem().includes(DIAS_CHAVE[dataDe(iso).getDay()]);
+const nomesPesagem = () => diasPesagem().map((k) => DIAS[DIAS_CHAVE.indexOf(k)]).join(', ');
+function proximaPesagem(iso) { for (let i = 1; i <= 7; i++) { const d = somaDias(iso, i); if (ehDiaPesar(d)) return d; } return null; }
+function htmlDietaSemana(segunda) {
+  const m = metaDietaDe(segunda) || metaDietaDe(somaDias(segunda, 6));
+  if (!m) return E.dieta ? '' : '<div class="card"><p class="mini">Metas da dieta chegam ao abrir o app com internet.</p></div>';
+  const w = m.w; const mfp = E.dieta.mfp;
+  const pesos = []; for (let i = 0; i < 7; i++) { const x = E.peso[somaDias(segunda, i)]; if (x) pesos.push(x.kg); }
+  const media = pesos.length ? pesos.reduce((a, b) => a + b, 0) / pesos.length : null;
+  return `<div class="card"><div class="linha entre"><b>Dieta da semana</b>${w.rotulo ? `<span class="tag${w.deload ? ' laranja' : ''}">${esc(w.rotulo)}</span>` : ''}</div>
+    <p style="margin:6px 0"><b>${w.kcal.toLocaleString('pt-BR')} kcal/dia</b></p>
+    ${w.p != null ? `<table class="tabela"><tr><td>Proteína</td><td><b>${fmtNum(w.p)} g</b></td><td class="mini">${mfp ? mfp.p + '%' : ''}</td></tr><tr><td>Carboidrato (média)</td><td><b>${fmtNum(w.c)} g</b></td><td class="mini">${mfp ? mfp.c + '%' : ''}</td></tr><tr><td>Gordura</td><td><b>${fmtNum(w.g)} g</b></td><td class="mini">${mfp ? mfp.g + '%' : ''}</td></tr></table>` : ''}
+    <p class="mini">Ajuste de cada dia (kcal e carbo) aparece em cada dia abaixo. A média da semana fica igual. ${w.obs ? esc(w.obs) : ''}</p>
+    <p class="mini">⚖️ Pesar ao acordar: <b>${nomesPesagem()}</b>${media !== null ? ` · média da semana ${fmtNum(Math.round(media * 10) / 10)} kg (${pesos.length})` : ''}</p></div>`;
+}
+function htmlDietaDia(d) {
+  const m = metaDietaDe(d); const partes = [];
+  if (m && m.carboDia != null) partes.push(`🍽 ${(m.w.kcal + m.aj * 4).toLocaleString('pt-BR')} kcal · Carbo ${fmtNum(m.carboDia)} g${m.aj ? ` (${m.aj > 0 ? '+' : '−'}${Math.abs(m.aj)})` : ''}`);
+  if (ehDiaPesar(d)) partes.push(E.peso[d] ? `⚖️ ${fmtNum(E.peso[d].kg)} kg ✓` : '⚖️ Pesar');
+  else if (E.peso[d]) partes.push(`⚖️ ${fmtNum(E.peso[d].kg)} kg`);
+  return partes.length ? `<div class="mini" style="padding:2px 0 4px">${partes.join(' · ')}</div>` : '';
+}
 function mediaPeso(fim, dias) {
   const v = []; for (let i = 0; i < dias; i++) { const x = E.peso[somaDias(fim, -i)]; if (x) v.push(x.kg); }
   return v.length ? { media: v.reduce((a, b) => a + b, 0) / v.length, n: v.length } : null;
@@ -285,14 +308,19 @@ function htmlDietaHoje(hoje) {
   let h = `<h2>Dieta</h2><div class="card">`;
   if (m) {
     const w = m.w; const mfp = E.dieta.mfp;
-    h += `<div class="linha entre"><b>${w.kcal.toLocaleString("pt-BR")} kcal</b>${w.rotulo ? `<span class="tag${w.deload ? ' laranja' : ''}">${esc(w.rotulo)}</span>` : ''}</div>
+    h += `<div class="linha entre"><b>${(w.kcal + m.aj * 4).toLocaleString("pt-BR")} kcal hoje</b>${w.rotulo ? `<span class="tag${w.deload ? ' laranja' : ''}">${esc(w.rotulo)}</span>` : ''}</div>
       ${w.p != null ? `<p class="suave">Proteína ${fmtNum(w.p)} g · Carbo <b>${fmtNum(m.carboDia)} g</b>${m.aj ? ` (${m.aj > 0 ? "+" : "−"}${Math.abs(m.aj)} g hoje)` : ''} · Gordura ${fmtNum(w.g)} g</p>` : ''}
+      ${m.aj ? `<p class="mini">Ajuste do dia: ${m.aj > 0 ? '+' : '−'}${Math.abs(m.aj)} g de carbo (${m.aj > 0 ? '+' : '−'}${Math.abs(m.aj * 4)} kcal) sobre a média da semana.</p>` : ''}
       ${mfp ? `<p class="mini">MyFitnessPal: meta ${w.kcal.toLocaleString("pt-BR")} kcal · P${mfp.p} / C${mfp.c} / G${mfp.g}</p>` : ''}
       ${w.obs ? `<p class="obs-plano">${esc(w.obs)}</p>` : ''}`;
   } else {
     h += `<p class="suave">${E.dieta ? 'Sem meta de dieta para hoje.' : 'Metas da dieta chegam ao abrir o app com internet.'}</p>`;
   }
-  h += `<div style="height:8px"></div><label for="p-kg">Peso em jejum hoje (kg)</label>
+  const prox = proximaPesagem(hoje);
+  h += ehDiaPesar(hoje)
+    ? `<div style="height:8px"></div><p>${pesoHoje ? '⚖️ Pesagem de hoje feita ✓' : '<b class="alerta-txt">⚖️ Hoje é dia de pesar</b> <span class="mini">(ao acordar, depois do banheiro)</span>'}</p>`
+    : `<div style="height:8px"></div><p class="mini">⚖️ Próxima pesagem: ${prox ? `${DIAS_LONGOS[dataDe(prox).getDay()]} ${ddmm(prox)}` : '—'} · dias: ${nomesPesagem()}</p>`;
+  h += `<label for="p-kg">Peso em jejum hoje (kg)</label>
     <div class="linha"><input id="p-kg" inputmode="decimal" placeholder="ex.: 95,4" value="${pesoHoje ? fmtNum(pesoHoje) : ''}"><button class="btn-peq" id="p-salvar">${pesoHoje ? 'Corrigir' : 'Salvar'}</button></div>
     <p class="mini">${a ? `Média 7 dias: <b>${fmtNum(Math.round(a.media * 10) / 10)} kg</b> (${a.n} pesagens)` : 'Pese-se ao acordar, 3× por semana ou mais.'}${dif !== null ? ` · ${dif <= 0 ? '' : '+'}${fmtNum(Math.round(dif * 10) / 10)} kg vs. semana anterior` : ''}</p></div>`;
   return h;
@@ -676,9 +704,11 @@ function telaSemana(segunda) {
   const sem = semanasDoPlano(); const hoje = hojeISO();
   if (!segunda || !sem.find((s) => s.segunda === segunda)) segunda = (sem.find((s) => s.segunda === segundaDe(hoje)) || sem.find((s) => s.segunda > hoje) || sem[sem.length - 1]).segunda;
   let h = `<h1>Semana</h1><div class="chips">${sem.map((s) => `<button class="chip ${s.segunda === segunda ? 'ativo' : ''}" data-ir="semana/${s.segunda}">S${s.semana} · ${ddmm(s.segunda)}</button>`).join('')}</div>`;
+  h += htmlDietaSemana(segunda);
   for (let i = 0; i < 7; i++) {
     const d = somaDias(segunda, i); const m = sessoesDoDia(d); const c = corridaDoDia(d);
     h += `<div class="dia ${d === hoje ? 'hoje' : ''}"><div class="mini">${DIAS_LONGOS[dataDe(d).getDay()]} ${ddmm(d)}${d === hoje ? ' · hoje' : ''}</div>`;
+    h += htmlDietaDia(d);
     h += m.map(htmlItemSessao).join('') + c.map(htmlItemCorrida).join('');
     if (!m.length && !c.length) h += `<div class="mini" style="padding:6px 0">${i === 6 ? 'Descanso total' : '—'}</div>`;
     h += `</div>`;
