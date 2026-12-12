@@ -109,3 +109,10 @@ body.com-timer .toast { bottom: calc(170px + env(safe-area-inset-bottom)); }
 .toggle { display: flex; gap: 6px; }
 .toggle button { flex: 1; }
 .toggle button.sel { background: var(--azul); color: #04182c; border-color: var(--azul); font-weight: 700; }
+
+.tabela-rolar { overflow-x: auto; margin: 8px 0; }
+.tabela-rolar .tabela { min-width: 100%; }
+.tabela th { font-size: .8rem; color: var(--suave); font-weight: 600; }
+.md h2 { margin-top: 22px; } .md h3, .md h4 { margin: 16px 0 6px; }
+.md p, .md li { font-size: .92rem; line-height: 1.45; }
+.lista { padding-left: 20px; margin: 6px 0; }

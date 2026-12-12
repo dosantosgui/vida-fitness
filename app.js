@@ -2,7 +2,7 @@
    O app NÃO cria nem altera treinos: só importa o plano e registra a execução. */
 'use strict';
 
-const VERSAO_APP = '1.2.3';
+const VERSAO_APP = '1.3.0';
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const DIAS_LONGOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
@@ -322,13 +322,16 @@ function htmlDietaHoje(hoje) {
       ${m.aj ? `<p class="mini">Ajuste do dia: ${m.aj > 0 ? '+' : '−'}${Math.abs(m.aj)} g de carbo (${m.aj > 0 ? '+' : '−'}${Math.abs(m.aj * 4)} kcal) sobre a média da semana.</p>` : ''}
       ${mfp ? `<div class="card" style="margin:8px 0 0;padding:10px"><b>MyFitnessPal hoje</b><p class="mini" style="margin:4px 0">Meta fixa: ${w.kcal.toLocaleString("pt-BR")} kcal · P${mfp.p} / C${mfp.c} / G${mfp.g} (não mexa)</p><p class="suave" style="margin:0">${textoMFP(m.aj)}</p></div>` : ''}
       ${w.obs ? `<p class="obs-plano">${esc(w.obs)}</p>` : ''}`;
+    const ac = ajustesCardapio(hoje);
+    if (ac && (ac.sem || ac.dia)) h += `<p class="mini" style="margin-top:8px">🍽 No cardápio hoje: ${[ac.sem, ac.dia].filter(Boolean).map(mdInline).join(' · ')}</p>`;
+    if (E.dieta.cardapio) h += `<button class="btn-peq" data-ir="dieta">Ver cardápio e substituições</button>`;
   } else {
     h += `<p class="suave">${E.dieta ? 'Sem meta de dieta para hoje.' : 'Metas da dieta chegam ao abrir o app com internet.'}</p>`;
   }
   const prox = proximaPesagem(hoje);
   const faltas = [];
   for (let i = 6; i >= 1; i--) { const d = somaDias(hoje, -i); if (ehDiaPesar(d) && !E.peso[d]) faltas.push(d); }
-  if (faltas.length) h += `<div style="height:8px"></div><p class="mini">Sem pesagem: ${faltas.map((d) => `${diaSem(d)} ${ddmm(d)} <button class="btn-peq" data-naopesou="${d}">Não pesei</button>`).join(' ')}</p>`;
+  if (faltas.length) h += `<div style="height:8px"></div><p class="mini" style="margin:0 0 4px">Dias de pesar sem registro:</p>${faltas.map((d) => `<div class="linha entre" style="margin:4px 0"><span class="mini">${diaSem(d)} ${ddmm(d)}</span><button class="btn-peq" data-naopesou="${d}">Não pesei</button></div>`).join('')}`;
   h += ehDiaPesar(hoje)
     ? `<div style="height:8px"></div><p>${pesoHoje ? '⚖️ Pesagem de hoje feita ✓' : naoPesouHoje ? '⚖️ <span style="color:var(--vermelho)">✗ Hoje não deu para pesar</span> <button class="btn-peq" id="p-desfazer">Desfazer</button>' : '<b class="alerta-txt">⚖️ Hoje é dia de pesar</b> <span class="mini">(ao acordar, depois do banheiro)</span> <button class="btn-peq" data-naopesou="' + hoje + '">Não consegui</button>'}</p>`
     : `<div style="height:8px"></div><p class="mini">⚖️ Próxima pesagem: ${prox ? `${DIAS_LONGOS[dataDe(prox).getDay()]} ${ddmm(prox)}` : '—'} · dias: ${nomesPesagem()}</p>`;
@@ -351,6 +354,62 @@ function ligarPeso(hoje) {
     E.peso[hoje] = { kg, ts: new Date().toISOString() }; await salvar('peso');
     toast('Peso salvo'); telaHoje(); Drive.aoRegistrar();
   });
+}
+
+
+/* ----- dieta: cardápio e substituições (markdown dentro de dieta.json) ----- */
+function mdInline(t) {
+  return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<i>$1</i>')
+    .replace(/(https?:\/\/[^\s<)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+}
+function mdHtml(md) {
+  const L = String(md || '').split(/\r?\n/); let h = ''; let i = 0;
+  while (i < L.length) {
+    const l = L[i];
+    if (/^\s*$/.test(l)) { i++; continue; }
+    let m;
+    if ((m = l.match(/^(#{1,4})\s+(.*)$/))) { const n = Math.min(m[1].length + 1, 4); h += `<h${n}>${mdInline(m[2])}</h${n}>`; i++; continue; }
+    if (/^\s*\|/.test(l)) {
+      const rows = []; while (i < L.length && /^\s*\|/.test(L[i])) { rows.push(L[i]); i++; }
+      const cel = (r) => r.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+      const corpo = rows.filter((r) => !/^\s*\|[\s:|-]+\|\s*$/.test(r));
+      h += `<div class="tabela-rolar"><table class="tabela">${corpo.map((r, k) => `<tr>${cel(r).map((c) => k === 0 ? `<th>${mdInline(c)}</th>` : `<td>${mdInline(c)}</td>`).join('')}</tr>`).join('')}</table></div>`;
+      continue;
+    }
+    if (/^\s*([-*]|\d+\.)\s+/.test(l)) {
+      const ord = /^\s*\d+\./.test(l); const it = [];
+      while (i < L.length && /^\s*([-*]|\d+\.)\s+/.test(L[i])) { it.push(L[i].replace(/^\s*([-*]|\d+\.)\s+/, '')); i++; }
+      h += `<${ord ? 'ol' : 'ul'} class="lista">${it.map((x) => `<li>${mdInline(x)}</li>`).join('')}</${ord ? 'ol' : 'ul'}>`;
+      continue;
+    }
+    const par = []; while (i < L.length && L[i].trim() && !/^(#|\s*\||\s*([-*]|\d+\.)\s)/.test(L[i])) { par.push(L[i]); i++; }
+    h += `<p>${mdInline(par.join(' '))}</p>`;
+  }
+  return h;
+}
+function ajustesCardapio(iso) {
+  const m = metaDietaDe(iso); const d = E.dieta; if (!m || !d) return null;
+  const sem = (d.ajusteSemanaTexto || {})[String(m.w.kcal)] || '';
+  const dia = (d.ajusteDiaTexto || {})[DIAS_CHAVE[dataDe(iso).getDay()]] || '';
+  return { m, sem, dia };
+}
+function htmlAjustesCardapio(iso, titulo) {
+  const a = ajustesCardapio(iso); if (!a || (!a.sem && !a.dia)) return '';
+  return `<div class="card"><b>${titulo}</b>
+    ${a.sem ? `<p class="suave" style="margin:6px 0 0">Semana (${a.m.w.kcal.toLocaleString('pt-BR')} kcal): <b>${mdInline(a.sem)}</b></p>` : ''}
+    ${a.dia ? `<p class="suave" style="margin:4px 0 0">${DIAS_LONGOS[dataDe(iso).getDay()]}${a.m.aj ? ` (${a.m.aj > 0 ? '+' : '−'}${Math.abs(a.m.aj)} g carbo)` : ''}: <b>${mdInline(a.dia)}</b></p>` : ''}</div>`;
+}
+function telaDieta(aba) {
+  aba = aba === 'subst' ? 'subst' : 'cardapio';
+  const d = E.dieta; const hoje = hojeISO();
+  let h = `<h1>Dieta</h1><div class="chips"><button class="chip ${aba === 'cardapio' ? 'ativo' : ''}" data-ir="dieta/cardapio">Cardápio</button><button class="chip ${aba === 'subst' ? 'ativo' : ''}" data-ir="dieta/subst">Substituições</button></div>`;
+  if (!d || !(d.cardapio || d.substituicoes)) {
+    h += '<div class="card"><p class="suave">O cardápio chega ao abrir o app com internet.</p></div>';
+  } else {
+    if (aba === 'cardapio') h += htmlAjustesCardapio(hoje, 'Ajuste de hoje no cardápio');
+    h += `<div class="md">${mdHtml(aba === 'cardapio' ? d.cardapio : d.substituicoes)}</div>`;
+  }
+  app().innerHTML = h; ligar();
 }
 
 /* ---------- importação do plano (.xlsx) ---------- */
@@ -639,6 +698,7 @@ function rota() {
   if (tela === 'treino') return telaTreino(arg);
   if (tela === 'corrida') return telaCorrida(arg);
   if (tela === 'mais') return telaMais();
+  if (tela === 'dieta') return telaDieta(arg);
   return telaHoje();
 }
 const ir = (h) => { if (location.hash === '#' + h) rota(); else location.hash = h; };
