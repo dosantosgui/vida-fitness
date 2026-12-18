@@ -2,7 +2,7 @@
    O app NÃO cria nem altera treinos: só importa o plano e registra a execução. */
 'use strict';
 
-const VERSAO_APP = '1.4.0';
+const VERSAO_APP = '1.4.1';
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const DIAS_LONGOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
@@ -659,7 +659,7 @@ const MiniTimer = {
       if (!st.avisouMin && t >= st.min && st.min < st.max) { st.avisouMin = true; this.bip(990, 0.2); try { navigator.vibrate && navigator.vibrate(150); } catch (e) { /* */ } }
       if (t >= st.max) return this.fimLado(st.max);
       const resta = st.max - t;
-      rot = `${st.lados > 1 ? `Lado ${st.lado} · ` : ''}${t >= st.min ? 'mínimo ok, segure até o fim' : `mínimo ${st.min} s`}`;
+      rot = `${st.lados > 1 ? `Lado ${st.lado} · ` : ''}${st.min < st.max ? (t >= st.min ? 'mínimo ok, segure até o fim' : `mínimo ${st.min} s`) : `segure ${st.max} s`}`;
       grande = fmtSeg(Math.ceil(resta)); pct = 100 * t / st.max; cls = t >= st.min ? 'ok' : '';
     }
     const el = this.el(); if (!el) return;
@@ -901,14 +901,15 @@ function telaTreino(chave, manterScroll) {
       const rc = rotuloCarga(ex.equip);
       const tempoEx = ehPorTempo(it.zona);
       const porLado = /por lado|cada lado/i.test(it.obs || '');
+      const semCarga = tempoEx && !/barra|halter|maquina|polia|anilha|kettle|caneleira|colete|carga/.test(norm(ex.equip)) && !/paralela/.test(norm(ex.nome || it.nome));
       h += `<div class="ex" id="ex-${it.ordem}">
         <div class="ex-nome">${esc(ex.nome || it.nome)}</div>
         ${trocado ? `<div class="mini">Trocado (plano: ${esc(it.nome)})</div>` : ''}
         <div class="ex-presc">${esc(ex.equip || '')} · ${esc(prescricao(it))}</div>
         ${it.obs ? `<div class="obs-plano">${esc(it.obs)}</div>` : ''}
         ${!it.conta ? '<div class="mini">Não conta no volume nesta semana.</div>' : ''}
-        <div class="sugestao ${sg.sobe ? 'sobe' : ''}">${esc(sg.texto)}</div>
-        <div class="series-cab"><span>Série</span><span>${rc}</span><span>${tempoEx ? 'Seg' : 'Reps'}</span><span>Sobra</span><span></span></div>`;
+        ${semCarga ? "" : `<div class="sugestao ${sg.sobe ? "sobe" : ""}">${esc(sg.texto)}</div>`}
+        <div class="series-cab"><span>Série</span><span>${semCarga ? '' : rc}</span><span>${tempoEx ? 'Tempo (s)' : 'Reps'}</span><span>${semCarga ? '' : 'Sobra'}</span><span></span></div>`;
       for (const se of seriesDe(s, it)) {
         const r = E.regMusc[se.id]; const rs = rascunho[se.id] || {};
         const carga = r ? r.carga : (rs.carga ?? (se.tipo === 'T' ? sg.carga : sg.ativ[se.idx]) ?? '');
@@ -917,14 +918,14 @@ function telaTreino(chave, manterScroll) {
         const cls = ['serie', se.tipo === 'A' ? 'ativacao' : '', r ? 'feita' : '', atual && atual.id === se.id ? 'atual' : ''].join(' ');
         h += `<div class="${cls}" id="s-${esc(se.id)}" data-serie="${esc(se.id)}">
           <div class="rot"><b>${se.tipo === 'A' ? 'Ativ' : 'Trab'} ${se.idx}</b>${se.tipo === 'A' ? `${fmtNum(se.alvo)} reps` : esc(se.alvo)}</div>
-          <input type="text" inputmode="decimal" data-campo="carga" value="${esc(fmtNum(carga))}" placeholder="kg">
+          ${semCarga ? '<span></span>' : `<input type="text" inputmode="decimal" data-campo="carga" value="${esc(fmtNum(carga))}" placeholder="kg">`}
           <input type="text" inputmode="numeric" data-campo="reps" value="${esc(reps ?? '')}" placeholder="${se.tipo === 'A' ? esc(fmtNum(se.alvo)) : esc((zonaDe(se.alvo) || [''])[1])}">
-          ${se.tipo === 'T' ? `<select data-campo="sobrando"><option value=""></option>${[0, 1, 2, 3, 4].map((v) => `<option value="${v}" ${String(sobra) === String(v) ? 'selected' : ''}>${v === 4 ? '4+' : v}</option>`).join('')}</select>` : '<span class="mini" style="text-align:center">4–5</span>'}
+          ${semCarga ? '<span></span>' : se.tipo === 'T' ? `<select data-campo="sobrando"><option value=""></option>${[0, 1, 2, 3, 4].map((v) => `<option value="${v}" ${String(sobra) === String(v) ? 'selected' : ''}>${v === 4 ? '4+' : v}</option>`).join('')}</select>` : '<span class="mini" style="text-align:center">4–5</span>'}
           <button class="ok" data-acao="ok">${r ? '✓' : '○'}</button>
         </div>`;
         if (tempoEx && !r) {
           const z = zonaDe(se.tipo === 'A' ? se.alvo + ' s' : se.alvo) || [30, 30];
-          h += `<div class="mini-timer" data-mt="${esc(se.id)}" data-min="${z[0]}" data-max="${z[1]}" data-lados="${porLado ? 2 : 1}">${MiniTimer.htmlParado(z, porLado)}</div>`;
+          h += `<div class="mini-timer" data-mt="${esc(se.id)}" data-min="${z[1]}" data-max="${z[1]}" data-lados="${porLado ? 2 : 1}">${MiniTimer.htmlParado([z[1], z[1]], porLado)}</div>`;
         }
       }
       const inc = mex.incomodo ?? null;
