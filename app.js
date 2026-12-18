@@ -2,7 +2,7 @@
    O app NÃO cria nem altera treinos: só importa o plano e registra a execução. */
 'use strict';
 
-const VERSAO_APP = '1.3.0';
+const VERSAO_APP = '1.4.0';
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const DIAS_LONGOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
@@ -29,6 +29,7 @@ const norm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 const fmtSeg = (s) => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${pad2(s % 60)}`; };
 const fmtTempo = (s) => { if (s == null) return ''; s = Math.round(s); const h = Math.floor(s / 3600); const m = Math.floor((s % 3600) / 60); const x = s % 60; return h ? `${h}:${pad2(m)}:${pad2(x)}` : `${m}:${pad2(x)}`; };
 const lerTempo = (t) => { if (!t) return null; const p = String(t).trim().split(':').map((x) => Number(x)); if (p.some((x) => !Number.isFinite(x))) return null; if (p.length === 3) return p[0] * 3600 + p[1] * 60 + p[2]; if (p.length === 2) return p[0] * 60 + p[1]; if (p.length === 1) return p[0] * 60; return null; };
+const ehPorTempo = (z) => /\d\s*(s|seg|segundos)\b/i.test(String(z ?? ''));
 const zonaDe = (z) => { const n = String(z ?? '').match(/\d+/g); if (!n) return null; return [Number(n[0]), Number(n[n.length - 1])]; };
 
 function toast(msg, ms = 2500) {
@@ -620,6 +621,72 @@ function sugestao(sessao, it) {
   return { carga: ref, ativ, texto: `Última: ${fmtNum(ref)} ${u} × ${resumo}. Mesma carga, buscar mais reps.`, sobe: false };
 }
 
+/* ---------- mini-timer de série por tempo (prancha, equilíbrio...) ----------
+   3 s de preparo, conta até o topo da zona (avisa no mínimo). "Por lado" faz 2 lados
+   com 10 s para trocar. No fim preenche os segundos e marca a série. */
+const MiniTimer = {
+  st: null, _int: null,
+  htmlParado(z, porLado) {
+    return `<button class="mt-iniciar" data-mt-acao="iniciar">▶ Timer ${z[0] === z[1] ? z[1] : z[0] + '–' + z[1]} s${porLado ? ' · 2 lados' : ''}</button>`;
+  },
+  bip(freq = 880, dur = 0.15) {
+    try {
+      const ctx = Timer._audio; if (!ctx) return; const o = ctx.createOscillator(); const g = ctx.createGain();
+      o.frequency.value = freq; o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.0001, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.4, ctx.currentTime + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur); o.start(); o.stop(ctx.currentTime + dur + 0.05);
+    } catch (e) { /* */ }
+  },
+  iniciar(el) {
+    Timer.desbloquearSom(); Timer.parar();
+    if (this.st) this.cancelar();
+    const min = Number(el.dataset.min), max = Number(el.dataset.max), lados = Number(el.dataset.lados) || 1;
+    this.st = { id: el.dataset.mt, min, max, lados, lado: 1, fase: 'prep', inicio: Date.now(), feitos: [], ultSeg: null, avisouMin: false };
+    clearInterval(this._int); this._int = setInterval(() => this.tick(), 100); this.tick();
+  },
+  el() { return this.st && document.querySelector(`[data-mt="${CSS.escape(this.st.id)}"]`); },
+  tick() {
+    const st = this.st; if (!st) return;
+    const t = (Date.now() - st.inicio) / 1000;
+    let rot = '', grande = '', pct = 0, cls = '';
+    if (st.fase === 'prep' || st.fase === 'troca') {
+      const tot = st.fase === 'prep' ? 3 : 10; const resta = Math.ceil(tot - t);
+      if (resta !== st.ultSeg && resta <= 3 && resta > 0) this.bip(660, 0.1);
+      st.ultSeg = resta;
+      if (t >= tot) { st.fase = 'vai'; st.inicio = Date.now(); st.avisouMin = false; this.bip(1100, 0.35); vibrar(); return this.tick(); }
+      rot = st.fase === 'prep' ? 'Prepare-se' : `Troque de lado · lado ${st.lado}`; grande = String(resta); pct = 100 * t / tot; cls = 'prep';
+    } else {
+      if (!st.avisouMin && t >= st.min && st.min < st.max) { st.avisouMin = true; this.bip(990, 0.2); try { navigator.vibrate && navigator.vibrate(150); } catch (e) { /* */ } }
+      if (t >= st.max) return this.fimLado(st.max);
+      const resta = st.max - t;
+      rot = `${st.lados > 1 ? `Lado ${st.lado} · ` : ''}${t >= st.min ? 'mínimo ok, segure até o fim' : `mínimo ${st.min} s`}`;
+      grande = fmtSeg(Math.ceil(resta)); pct = 100 * t / st.max; cls = t >= st.min ? 'ok' : '';
+    }
+    const el = this.el(); if (!el) return;
+    el.innerHTML = `<div class="mt-linha"><div class="mt-num ${cls}">${grande}</div><div class="mt-rot">${esc(rot)}<div class="mt-barra"><div style="width:${Math.min(100, pct)}%"></div>${st.fase === 'vai' && st.min < st.max ? `<i style="left:${100 * st.min / st.max}%"></i>` : ''}</div></div>
+      ${st.fase === 'vai' ? '<button class="btn-peq" data-mt-acao="parar">■ Parei</button>' : ''}<button class="btn-peq" data-mt-acao="cancelar">✕</button></div>`;
+  },
+  parar() { const st = this.st; if (!st || st.fase !== 'vai') return; this.fimLado(Math.floor((Date.now() - st.inicio) / 1000)); },
+  fimLado(seg) {
+    const st = this.st; st.feitos.push(seg);
+    if (st.lado < st.lados) { st.lado++; st.fase = 'troca'; st.inicio = Date.now(); st.ultSeg = null; Timer.alertarSom(); vibrar(); return this.tick(); }
+    clearInterval(this._int); this._int = null; this.st = null;
+    Timer.alertarSom(); vibrar();
+    const valor = Math.min(...st.feitos);
+    const serie = document.querySelector(`[data-serie="${CSS.escape(st.id)}"]`);
+    if (!serie) return;
+    const inp = serie.querySelector('[data-campo="reps"]'); inp.value = valor;
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    if (st.lados > 1) toast(`Lados: ${st.feitos.join(' s e ')} s. Registrado o menor: ${valor} s`, 3500);
+    serie.querySelector('[data-acao="ok"]').click();
+  },
+  cancelar() {
+    const st = this.st; clearInterval(this._int); this._int = null; this.st = null;
+    const el = st && document.querySelector(`[data-mt="${CSS.escape(st.id)}"]`);
+    if (el) el.innerHTML = this.htmlParado([Number(el.dataset.min), Number(el.dataset.max)], el.dataset.lados === '2');
+  }
+};
+
 /* ---------- timer de descanso ---------- */
 const Timer = {
   estado: null, _int: null, _audio: null,
@@ -832,6 +899,8 @@ function telaTreino(chave, manterScroll) {
       const sg = sugs[it.ordem];
       const mex = meta?.ex?.[it.ordem] || {};
       const rc = rotuloCarga(ex.equip);
+      const tempoEx = ehPorTempo(it.zona);
+      const porLado = /por lado|cada lado/i.test(it.obs || '');
       h += `<div class="ex" id="ex-${it.ordem}">
         <div class="ex-nome">${esc(ex.nome || it.nome)}</div>
         ${trocado ? `<div class="mini">Trocado (plano: ${esc(it.nome)})</div>` : ''}
@@ -839,7 +908,7 @@ function telaTreino(chave, manterScroll) {
         ${it.obs ? `<div class="obs-plano">${esc(it.obs)}</div>` : ''}
         ${!it.conta ? '<div class="mini">Não conta no volume nesta semana.</div>' : ''}
         <div class="sugestao ${sg.sobe ? 'sobe' : ''}">${esc(sg.texto)}</div>
-        <div class="series-cab"><span>Série</span><span>${rc}</span><span>Reps</span><span>Sobra</span><span></span></div>`;
+        <div class="series-cab"><span>Série</span><span>${rc}</span><span>${tempoEx ? 'Seg' : 'Reps'}</span><span>Sobra</span><span></span></div>`;
       for (const se of seriesDe(s, it)) {
         const r = E.regMusc[se.id]; const rs = rascunho[se.id] || {};
         const carga = r ? r.carga : (rs.carga ?? (se.tipo === 'T' ? sg.carga : sg.ativ[se.idx]) ?? '');
@@ -853,6 +922,10 @@ function telaTreino(chave, manterScroll) {
           ${se.tipo === 'T' ? `<select data-campo="sobrando"><option value=""></option>${[0, 1, 2, 3, 4].map((v) => `<option value="${v}" ${String(sobra) === String(v) ? 'selected' : ''}>${v === 4 ? '4+' : v}</option>`).join('')}</select>` : '<span class="mini" style="text-align:center">4–5</span>'}
           <button class="ok" data-acao="ok">${r ? '✓' : '○'}</button>
         </div>`;
+        if (tempoEx && !r) {
+          const z = zonaDe(se.tipo === 'A' ? se.alvo + ' s' : se.alvo) || [30, 30];
+          h += `<div class="mini-timer" data-mt="${esc(se.id)}" data-min="${z[0]}" data-max="${z[1]}" data-lados="${porLado ? 2 : 1}">${MiniTimer.htmlParado(z, porLado)}</div>`;
+        }
       }
       const inc = mex.incomodo ?? null;
       h += `<details class="ex-extra" ${(mex.obs || inc || trocado) ? 'open' : ''}><summary class="mini">Incômodo, observação, descanso, trocar exercício</summary>
@@ -936,6 +1009,12 @@ function ligarTreino(s) {
     });
   });
 
+  $$('.mini-timer').forEach((el) => el.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-mt-acao]'); if (!b) return;
+    const a = b.dataset.mtAcao;
+    if (a === 'iniciar') MiniTimer.iniciar(el); else if (a === 'parar') MiniTimer.parar(); else MiniTimer.cancelar();
+  }));
+  if (MiniTimer.st) MiniTimer.tick();
   $$('.notas').forEach((box) => box.addEventListener('click', async (ev) => {
     const b = ev.target.closest('[data-acao="incomodo"]'); if (!b) return;
     const meta = garantirMeta(s); const o = Number(box.dataset.ordem);

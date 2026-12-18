@@ -116,3 +116,13 @@ body.com-timer .toast { bottom: calc(170px + env(safe-area-inset-bottom)); }
 .md h2 { margin-top: 22px; } .md h3, .md h4 { margin: 16px 0 6px; }
 .md p, .md li { font-size: .92rem; line-height: 1.45; }
 .lista { padding-left: 20px; margin: 6px 0; }
+
+.mini-timer { margin: 2px 0 8px; }
+.mt-iniciar { width: 100%; min-height: 40px; font-size: .9rem; border-style: dashed; }
+.mt-linha { display: flex; gap: 10px; align-items: center; background: #16324a; border: 1px solid var(--azul); border-radius: 12px; padding: 8px 10px; }
+.mt-num { font-size: 1.9rem; font-weight: 800; min-width: 70px; text-align: center; font-variant-numeric: tabular-nums; }
+.mt-num.prep { color: var(--laranja); } .mt-num.ok { color: var(--verde); }
+.mt-rot { flex: 1; font-size: .8rem; color: var(--suave); }
+.mt-barra { position: relative; height: 6px; background: #0c0f12; border-radius: 3px; margin-top: 6px; overflow: hidden; }
+.mt-barra div { height: 100%; background: var(--verde); }
+.mt-barra i { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; }
