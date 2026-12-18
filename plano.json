@@ -1,8 +1,8 @@
 {
  "app": "vida-fitness",
  "tipo": "plano",
- "atualizadoEm": "2026-12-18T18:58:05Z",
- "nota": "Ciclo 2 de musculação (S5–S8, 21/12 a 15/01)",
+ "atualizadoEm": "2026-12-18T19:10:19Z",
+ "nota": "Ciclo 2: remada na máquina articulada no Upper B",
  "exercicios": {
   "E01": {
    "id": "E01",
@@ -422,8 +422,8 @@
   },
   "E33": {
    "id": "E33",
-   "nome": "Remada com halteres apoiada no banco inclinado",
-   "equip": "Halteres",
+   "nome": "Remada na máquina articulada",
+   "equip": "Máquina",
    "tipo": "Composto secundário",
    "zona": "8–10",
    "grupo": 2,
@@ -431,7 +431,7 @@
    "p1": 1,
    "m2": "Bíceps",
    "p2": 0.5,
-   "uso": "Ciclo 2 (Upper B). Substitui a remada unilateral (fechou 40 × 10)"
+   "uso": "Ciclo 2 (Upper B). Substitui a remada unilateral (fechou 40 × 10). Máquina Shua"
   }
  },
  "musc": [
@@ -2315,13 +2315,13 @@
    "ordem": 2,
    "bloco": "Bi-set 1",
    "id": "E33",
-   "nome": "Remada com halteres apoiada no banco inclinado",
+   "nome": "Remada na máquina articulada",
    "ativ": 1,
    "repsAtiv": 8,
    "trab": 3,
    "zona": "8–10",
    "conta": true,
-   "obs": "Peito apoiado no banco a 30–45°. Começar com ~30 kg"
+   "obs": "Máquina Shua"
   },
   {
    "semana": 5,
@@ -2715,13 +2715,13 @@
    "ordem": 2,
    "bloco": "Bi-set 1",
    "id": "E33",
-   "nome": "Remada com halteres apoiada no banco inclinado",
+   "nome": "Remada na máquina articulada",
    "ativ": 1,
    "repsAtiv": 8,
    "trab": 4,
    "zona": "8–10",
    "conta": true,
-   "obs": "Peito apoiado no banco a 30–45°"
+   "obs": "Máquina Shua"
   },
   {
    "semana": 6,
@@ -3115,13 +3115,13 @@
    "ordem": 2,
    "bloco": "Bi-set 1",
    "id": "E33",
-   "nome": "Remada com halteres apoiada no banco inclinado",
+   "nome": "Remada na máquina articulada",
    "ativ": 1,
    "repsAtiv": 8,
    "trab": 4,
    "zona": "8–10",
    "conta": true,
-   "obs": "Peito apoiado no banco a 30–45°"
+   "obs": "Máquina Shua"
   },
   {
    "semana": 7,
@@ -3515,13 +3515,13 @@
    "ordem": 2,
    "bloco": "Bi-set 1",
    "id": "E33",
-   "nome": "Remada com halteres apoiada no banco inclinado",
+   "nome": "Remada na máquina articulada",
    "ativ": 1,
    "repsAtiv": 8,
    "trab": 2,
    "zona": "8–10",
    "conta": true,
-   "obs": "Peito apoiado no banco a 30–45° · Deload: mesma carga da S7, 2–3 reps sobrando"
+   "obs": "Máquina Shua · Deload: mesma carga da S7, 2–3 reps sobrando"
   },
   {
    "semana": 8,
