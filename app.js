@@ -2,7 +2,7 @@
    O app NÃO cria nem altera treinos: só importa o plano e registra a execução. */
 'use strict';
 
-const VERSAO_APP = '1.4.1';
+const VERSAO_APP = '1.4.2';
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const DIAS_LONGOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
@@ -901,7 +901,10 @@ function telaTreino(chave, manterScroll) {
       const rc = rotuloCarga(ex.equip);
       const tempoEx = ehPorTempo(it.zona);
       const porLado = /por lado|cada lado/i.test(it.obs || '');
-      const semCarga = tempoEx && !/barra|halter|maquina|polia|anilha|kettle|caneleira|colete|carga/.test(norm(ex.equip)) && !/paralela/.test(norm(ex.nome || it.nome));
+      // Sem carga: elástico, disco, peso corporal (exceto paralelas, que levam lastro) e tempo sem equipamento de carga.
+      const eq = norm(ex.equip);
+      const semCarga = (/^(elastico|disco|pesocorporal)/.test(eq) || (tempoEx && !/barra|halter|maquina|polia|anilha|kettle|caneleira|colete|carga/.test(eq))) && !/paralela/.test(norm(ex.nome || it.nome));
+      const semSobra = semCarga && tempoEx;
       h += `<div class="ex" id="ex-${it.ordem}">
         <div class="ex-nome">${esc(ex.nome || it.nome)}</div>
         ${trocado ? `<div class="mini">Trocado (plano: ${esc(it.nome)})</div>` : ''}
@@ -909,7 +912,7 @@ function telaTreino(chave, manterScroll) {
         ${it.obs ? `<div class="obs-plano">${esc(it.obs)}</div>` : ''}
         ${!it.conta ? '<div class="mini">Não conta no volume nesta semana.</div>' : ''}
         ${semCarga ? "" : `<div class="sugestao ${sg.sobe ? "sobe" : ""}">${esc(sg.texto)}</div>`}
-        <div class="series-cab"><span>Série</span><span>${semCarga ? '' : rc}</span><span>${tempoEx ? 'Tempo (s)' : 'Reps'}</span><span>${semCarga ? '' : 'Sobra'}</span><span></span></div>`;
+        <div class="series-cab"><span>Série</span><span>${semCarga ? '' : rc}</span><span>${tempoEx ? 'Tempo (s)' : 'Reps'}</span><span>${semSobra ? '' : 'Sobra'}</span><span></span></div>`;
       for (const se of seriesDe(s, it)) {
         const r = E.regMusc[se.id]; const rs = rascunho[se.id] || {};
         const carga = r ? r.carga : (rs.carga ?? (se.tipo === 'T' ? sg.carga : sg.ativ[se.idx]) ?? '');
@@ -920,7 +923,7 @@ function telaTreino(chave, manterScroll) {
           <div class="rot"><b>${se.tipo === 'A' ? 'Ativ' : 'Trab'} ${se.idx}</b>${se.tipo === 'A' ? `${fmtNum(se.alvo)} reps` : esc(se.alvo)}</div>
           ${semCarga ? '<span></span>' : `<input type="text" inputmode="decimal" data-campo="carga" value="${esc(fmtNum(carga))}" placeholder="kg">`}
           <input type="text" inputmode="numeric" data-campo="reps" value="${esc(reps ?? '')}" placeholder="${se.tipo === 'A' ? esc(fmtNum(se.alvo)) : esc((zonaDe(se.alvo) || [''])[1])}">
-          ${semCarga ? '<span></span>' : se.tipo === 'T' ? `<select data-campo="sobrando"><option value=""></option>${[0, 1, 2, 3, 4].map((v) => `<option value="${v}" ${String(sobra) === String(v) ? 'selected' : ''}>${v === 4 ? '4+' : v}</option>`).join('')}</select>` : '<span class="mini" style="text-align:center">4–5</span>'}
+          ${semSobra ? '<span></span>' : se.tipo === 'T' ? `<select data-campo="sobrando"><option value=""></option>${[0, 1, 2, 3, 4].map((v) => `<option value="${v}" ${String(sobra) === String(v) ? 'selected' : ''}>${v === 4 ? '4+' : v}</option>`).join('')}</select>` : '<span class="mini" style="text-align:center">4–5</span>'}
           <button class="ok" data-acao="ok">${r ? '✓' : '○'}</button>
         </div>`;
         if (tempoEx && !r) {
