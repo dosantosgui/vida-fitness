@@ -1,8 +1,8 @@
 {
  "app": "vida-fitness",
  "tipo": "plano",
- "atualizadoEm": "2026-12-18T19:45:35Z",
- "nota": "Ciclo 2: sexta livre, Upper B no sábado após o longão, treino em casa na quarta e acessórios + abdômen no domingo",
+ "atualizadoEm": "2026-12-23T22:40:00Z",
+ "nota": "Abdução de quadril deitado: posição da perna e do elástico explicada no exercício",
  "exercicios": {
   "E01": {
    "id": "E01",
@@ -2409,7 +2409,7 @@
    "trab": 3,
    "zona": "12–15",
    "conta": false,
-   "obs": "Por lado"
+   "obs": "Por lado. Deitado de lado, perna de cima esticada (ponta do pé para a frente), perna de baixo flexionada para apoio. Elástico logo acima dos joelhos (no tornozelo só como progressão)"
   },
   {
    "semana": 5,
@@ -2937,7 +2937,7 @@
    "trab": 3,
    "zona": "12–15",
    "conta": false,
-   "obs": "Por lado"
+   "obs": "Por lado. Deitado de lado, perna de cima esticada (ponta do pé para a frente), perna de baixo flexionada para apoio. Elástico logo acima dos joelhos (no tornozelo só como progressão)"
   },
   {
    "semana": 6,
@@ -3465,7 +3465,7 @@
    "trab": 3,
    "zona": "12–15",
    "conta": false,
-   "obs": "Por lado"
+   "obs": "Por lado. Deitado de lado, perna de cima esticada (ponta do pé para a frente), perna de baixo flexionada para apoio. Elástico logo acima dos joelhos (no tornozelo só como progressão)"
   },
   {
    "semana": 7,
@@ -3993,7 +3993,7 @@
    "trab": 2,
    "zona": "12–15",
    "conta": false,
-   "obs": "Por lado · Deload: mesma carga da S7, 2–3 reps sobrando"
+   "obs": "Por lado. Deitado de lado, perna de cima esticada (ponta do pé para a frente), perna de baixo flexionada para apoio. Elástico logo acima dos joelhos (no tornozelo só como progressão) · Deload: mesma carga da S7, 2–3 reps sobrando"
   },
   {
    "semana": 8,
