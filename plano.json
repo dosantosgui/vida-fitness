@@ -1,8 +1,8 @@
 {
  "app": "vida-fitness",
  "tipo": "plano",
- "atualizadoEm": "2026-12-23T22:40:00Z",
- "nota": "Abdução de quadril deitado: posição da perna e do elástico explicada no exercício",
+ "atualizadoEm": "2026-12-26T16:01:04Z",
+ "nota": "Corrida: leve e longão a 6:30/km ou mais lento da S6 até o teste de 5 km (16/01)",
  "exercicios": {
   "E01": {
    "id": "E01",
@@ -4479,10 +4479,10 @@
    "dia": "Ter",
    "tipo": "Leve",
    "dist": 7,
-   "pace": "≥7:00/km",
+   "pace": "≥6:30/km",
    "strides": 0,
    "deload": false,
-   "obs": ""
+   "obs": "Subida: siga o esforço (conversa), pode perder 20–40 s/km"
   },
   {
    "semana": 6,
@@ -4490,10 +4490,10 @@
    "dia": "Qua",
    "tipo": "Leve + strides",
    "dist": 7,
-   "pace": "≥7:00/km",
+   "pace": "≥6:30/km",
    "strides": 6,
    "deload": false,
-   "obs": "Strides: 15–20s acelerando, recuperação completa"
+   "obs": "Strides: 15–20s acelerando, recuperação completa · Subida: siga o esforço (conversa), pode perder 20–40 s/km"
   },
   {
    "semana": 6,
@@ -4512,10 +4512,10 @@
    "dia": "Sáb",
    "tipo": "Longão",
    "dist": 9.5,
-   "pace": "≥7:00/km",
+   "pace": "≥6:30/km",
    "strides": 0,
    "deload": false,
-   "obs": "Sem gel"
+   "obs": "Sem gel · Subida: siga o esforço (conversa), pode perder 20–40 s/km"
   },
   {
    "semana": 7,
@@ -4523,10 +4523,10 @@
    "dia": "Ter",
    "tipo": "Leve",
    "dist": 7.5,
-   "pace": "≥7:00/km",
+   "pace": "≥6:30/km",
    "strides": 0,
    "deload": false,
-   "obs": ""
+   "obs": "Subida: siga o esforço (conversa), pode perder 20–40 s/km"
   },
   {
    "semana": 7,
@@ -4534,10 +4534,10 @@
    "dia": "Qua",
    "tipo": "Leve + strides",
    "dist": 8,
-   "pace": "≥7:00/km",
+   "pace": "≥6:30/km",
    "strides": 6,
    "deload": false,
-   "obs": "Strides: 15–20s acelerando, recuperação completa"
+   "obs": "Strides: 15–20s acelerando, recuperação completa · Subida: siga o esforço (conversa), pode perder 20–40 s/km"
   },
   {
    "semana": 7,
@@ -4556,10 +4556,10 @@
    "dia": "Sáb",
    "tipo": "Longão",
    "dist": 10.5,
-   "pace": "≥7:00/km",
+   "pace": "≥6:30/km",
    "strides": 0,
    "deload": false,
-   "obs": "Sem gel"
+   "obs": "Sem gel · Subida: siga o esforço (conversa), pode perder 20–40 s/km"
   },
   {
    "semana": 8,
@@ -4567,10 +4567,10 @@
    "dia": "Ter",
    "tipo": "Leve",
    "dist": 5.5,
-   "pace": "≥7:00/km",
+   "pace": "≥6:30/km",
    "strides": 0,
    "deload": true,
-   "obs": ""
+   "obs": "Subida: siga o esforço (conversa), pode perder 20–40 s/km"
   },
   {
    "semana": 8,
@@ -4578,10 +4578,10 @@
    "dia": "Qua",
    "tipo": "Leve + strides",
    "dist": 5,
-   "pace": "≥7:00/km",
+   "pace": "≥6:30/km",
    "strides": 4,
    "deload": true,
-   "obs": "Strides: 15–20s acelerando, recuperação completa"
+   "obs": "Strides: 15–20s acelerando, recuperação completa · Subida: siga o esforço (conversa), pode perder 20–40 s/km"
   },
   {
    "semana": 8,
