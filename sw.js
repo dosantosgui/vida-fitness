@@ -1,10 +1,11 @@
 // Service worker: guarda o app no celular para funcionar sem internet.
-const VERSAO = 'vf-v20';
+const VERSAO = 'vf-v21';
 const ARQUIVOS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
+  './garmin.js',
   './vendor/xlsx.mini.min.js',
   './manifest.webmanifest',
   './icons/icon-192.png',

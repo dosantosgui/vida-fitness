@@ -2,7 +2,7 @@
    O app NÃO cria nem altera treinos: só importa o plano e registra a execução. */
 'use strict';
 
-const VERSAO_APP = '1.4.3';
+const VERSAO_APP = '1.5.0';
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const DIAS_LONGOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 
@@ -413,6 +413,58 @@ function telaDieta(aba) {
   app().innerHTML = h; ligar();
 }
 
+
+/* ---------- importar corrida do Garmin (.zip/.fit do Garmin Connect) ---------- */
+const ImportGarmin = {
+  pendente: {}, // dataPlano -> resumo ainda não salvo
+  SENSACAO: { 0: 'Muito fraca', 25: 'Fraca', 50: 'Normal', 75: 'Forte', 100: 'Muito forte' },
+  extras(x) {
+    const o = { fonte: 'garmin' };
+    for (const k of ['arquivo', 'inicio', 'cadencia', 'subida', 'descida', 'calorias', 'rpe', 'sensacao', 'efeitoTreino', 'temperatura', 'voltas']) if (x[k] != null) o[k] = x[k];
+    return o;
+  },
+  htmlDetalhes(x) {
+    const itens = [
+      x.cadencia != null && `Cadência <b>${x.cadencia} ppm</b>`,
+      (x.subida != null || x.descida != null) && `Altimetria <b>+${x.subida ?? 0} / −${x.descida ?? 0} m</b>`,
+      x.rpe != null && `Esforço (RPE) <b>${x.rpe}/10</b>`,
+      x.sensacao != null && `Como se sentiu <b>${this.SENSACAO[x.sensacao] || x.sensacao}</b>`,
+      x.efeitoTreino != null && `Efeito aeróbico <b>${fmtNum(x.efeitoTreino)}</b>`,
+      x.temperatura != null && `Temperatura <b>${x.temperatura} °C</b>`
+    ].filter(Boolean);
+    const v = x.voltas || [];
+    return `<div class="card"><b>Detalhes do Garmin</b><p class="mini" style="line-height:1.7">${itens.join(' · ')}</p>
+      ${v.length ? `<details><summary class="mini">Pace por volta (${v.length})</summary><div class="tabela-rolar"><table class="tabela"><tr><th>Volta</th><th>km</th><th>Pace</th><th>FC</th><th>Alt.</th></tr>${v.map((l, i) => `<tr><td>${i + 1}</td><td>${fmtNum(l.km)}</td><td>${esc(l.pace || '')}</td><td>${l.fc ?? ''}</td><td class="mini">${l.subida != null ? `+${l.subida}/−${l.descida ?? 0}` : ''}</td></tr>`).join('')}</table></div></details>` : ''}</div>`;
+  },
+  // Escolhe o arquivo. Com dataPlano, preenche aquela corrida; sem, acha a corrida pela data.
+  escolher(dataPlano) {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.zip,.fit,application/zip,application/octet-stream';
+    inp.addEventListener('change', async () => {
+      const f = inp.files[0]; if (!f) return;
+      let lista;
+      try { lista = await Garmin.ler(f); } catch (e) { alert('Não consegui ler o arquivo do Garmin:\n\n' + e.message); return; }
+      const corridas = lista.filter((x) => x.esporte === 'corrida');
+      if (!corridas.length) { alert('O arquivo não tem corrida (esporte: ' + (lista[0]?.esporte || '?') + ').'); return; }
+      const x = corridas[corridas.length - 1];
+      let alvo = dataPlano;
+      if (!alvo) alvo = this.acharCorrida(x.data);
+      if (!alvo) { alert(`Não há corrida no plano perto de ${ddmm(x.data)}. Abra a corrida na aba Semana e importe por lá.`); return; }
+      if (alvo !== x.data && !confirm(`A atividade é de ${diaSem(x.data)} ${ddmm(x.data)}, e a corrida do plano é de ${diaSem(alvo)} ${ddmm(alvo)}.\n\nUsar mesmo assim?`)) return;
+      if (E.regCorrida[alvo] && !E.regCorrida[alvo].pulada && !confirm('Esta corrida já tem registro. Substituir pelos dados do Garmin?')) return;
+      if (E.regCorrida[alvo]?.pulada) delete E.regCorrida[alvo];
+      this.pendente[alvo] = x;
+      toast(`Garmin: ${fmtNum(x.dist)} km em ${fmtTempo(x.tempo)}`, 3000);
+      if (location.hash === '#corrida/' + alvo) telaCorrida(alvo); else ir('corrida/' + alvo);
+    });
+    inp.click();
+  },
+  acharCorrida(dataAtiv) {
+    if (corridaDoDia(dataAtiv).length) return dataAtiv;
+    for (const d of [1, -1, 2, -2, 3, -3]) { const x = somaDias(dataAtiv, d); if (corridaDoDia(x).length && !(E.regCorrida[x] && !E.regCorrida[x].pulada)) return x; }
+    return null;
+  }
+};
+
 /* ---------- importação do plano (.xlsx) ---------- */
 function lerData(v) {
   if (v === null || v === undefined || v === '') return null;
@@ -815,6 +867,7 @@ function telaHoje() {
     const c = corridaDoDia(d).filter((x) => !E.regCorrida[x.data]);
     if (m.length || c.length) pend.push({ d, m, c });
   }
+  if (pend.some((x) => x.c.length) || cs.some((x) => !E.regCorrida[x.data])) h += `<button class="btn-largo" data-acao="garmin-hoje" style="margin-top:8px">⌚ Importar corrida do Garmin</button>`;
   if (pend.length) {
     h += `<h2>Sem registro (últimos 7 dias)</h2>`;
     for (const p of pend) h += `<div class="dia"><div class="mini">${diaSem(p.d)} ${ddmm(p.d)}</div>${p.m.map(htmlItemSessao).join('')}${p.c.map(htmlItemCorrida).join('')}</div>`;
@@ -840,6 +893,7 @@ function telaHoje() {
     for (const p of prox) h += `<div class="dia"><div class="mini">${diaSem(p.d)} ${ddmm(p.d)}</div>${p.m.map(htmlItemSessao).join('')}${p.c.map(htmlItemCorrida).join('')}</div>`;
   }
   app().innerHTML = h; ligar(); ligarPeso(hoje);
+  const bgh = $('[data-acao="garmin-hoje"]'); bgh && bgh.addEventListener('click', () => ImportGarmin.escolher(null));
   const bd = $('#b-drive-hoje'); bd && bd.addEventListener('click', async () => { if (await Drive.enviar({ interativo: true })) telaHoje(); });
 }
 
@@ -1078,12 +1132,17 @@ function telaCorrida(data) {
     $('#c-desfazer').addEventListener('click', async () => { delete E.regCorrida[data]; await salvar('regCorrida'); telaCorrida(data); });
     return;
   }
-  const r = reg0 || {};
+  const imp = ImportGarmin.pendente[data] || null;
+  const r = Object.assign({}, reg0 || {}, imp ? { data: imp.data, dist: imp.dist, tempo: imp.tempo, pace: imp.pace, fcMed: imp.fcMed, fcMax: imp.fcMax } : {});
+  const extra = imp || (reg0 && reg0.fonte === 'garmin' ? reg0 : null);
   const h = `<div class="linha entre"><button class="btn-peq" data-ir="semana/${segundaDe(data)}">‹ Voltar</button><span class="mini">S${c.semana} · ${diaSem(data)} ${ddmm(data)}</span></div>
     <h1>🏃 ${esc(c.tipo)} ${c.deload ? '<span class="tag laranja">deload</span>' : ''}</h1>
     <div class="card"><div class="grade2"><div><div class="mini">Distância</div><b>${fmtNum(c.dist)} km</b></div><div><div class="mini">Pace alvo</div><b>${esc(c.pace)}</b></div></div>
       ${c.strides ? `<p><b>${c.strides} strides</b> no fim</p>` : ''}${c.obs ? `<p class="obs-plano">${esc(c.obs)}</p>` : ''}</div>
     <h2>Registro ${E.regCorrida[data] ? '<span class="tag verde">salvo</span>' : ''}</h2>
+    ${imp ? `<div class="card" style="border-color:var(--azul)"><b>⌚ Dados do Garmin preenchidos</b><p class="mini">${esc(imp.arquivo || '')} · início ${new Date(imp.inicio).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}. Confira, preencha teste da fala, dor e observação, e toque em <b>Salvar corrida</b>.</p></div>`
+      : `<button class="btn-largo" id="c-garmin">⌚ Importar do Garmin (.zip ou .fit)</button><p class="mini">Arquivo exportado do Garmin Connect. Ou preencha à mão abaixo.</p>`}
+    ${extra ? ImportGarmin.htmlDetalhes(extra) : ''}
     <label>Data em que correu</label><input type="date" id="c-data" value="${esc(r.data || (data <= hojeISO() ? data : hojeISO()))}" max="${hojeISO()}">
     <div class="grade2">
       <div><label>Distância (km)</label><input id="c-dist" inputmode="decimal" value="${esc(fmtNum(r.dist ?? c.dist))}"></div>
@@ -1108,6 +1167,7 @@ function telaCorrida(data) {
     const d = lerNum($('#c-dist').value); const t = lerTempoCampos();
     const p = d && t ? fmtSeg(t / d) : null; $('#c-pace').textContent = p ? p + '/km' : '—'; return p;
   };
+  const bg = $('#c-garmin'); bg && bg.addEventListener('click', () => ImportGarmin.escolher(data));
   $('#c-dist').addEventListener('input', calcPace); $('#c-min').addEventListener('input', calcPace); $('#c-seg').addEventListener('input', calcPace);
   $('#c-fala').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; fala = b.dataset.v === 'sim' ? 'Sim' : 'Não'; $$('#c-fala button').forEach((x) => x.classList.toggle('sel', x === b)); });
   $('#c-dor').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; dor = Number(b.dataset.v); $$('#c-dor button').forEach((x) => x.classList.toggle('sel', x === b)); });
@@ -1115,10 +1175,11 @@ function telaCorrida(data) {
     const dist = lerNum($('#c-dist').value); const tempo = lerTempoCampos();
     if (lerNum($('#c-seg').value) >= 60) { toast('Segundos vão de 0 a 59'); return; }
     if (!dist || !tempo) { toast('Preencha distância e tempo'); return; }
-    E.regCorrida[data] = {
+    E.regCorrida[data] = Object.assign(extra ? ImportGarmin.extras(extra) : {}, {
       dataPlano: data, data: $('#c-data').value || hojeISO(), semana: c.semana, tipo: c.tipo, dist, tempo, pace: calcPace(),
       fcMed: lerNum($('#c-fcm').value), fcMax: lerNum($('#c-fcx').value), fala, dor, obs: $('#c-obs').value.trim(), ts: new Date().toISOString()
-    };
+    });
+    delete ImportGarmin.pendente[data];
     await salvar('regCorrida');
     if (dor !== null && dor >= 4) alert('Dor lateral no joelho ≥4: reduza o volume e avise no projeto.');
     else toast('Corrida salva');
@@ -1161,6 +1222,9 @@ function telaMais() {
       : '<p class="suave">Ainda não ligado. Cole o ID do cliente do Google Cloud abaixo.</p>'}
       <label for="i-client">ID do cliente (Google Cloud)</label><input id="i-client" autocomplete="off" spellcheck="false" placeholder="....apps.googleusercontent.com" value="${esc(E.drive.clientId)}">
       <div style="height:8px"></div><button class="btn-largo" id="b-client">Salvar ID</button></div>
+    <div class="card"><h3>Corrida do Garmin</h3>
+      <button class="btn-largo" id="b-garmin">⌚ Importar corrida (.zip ou .fit)</button>
+      <p class="mini">No Garmin Connect (site): atividade → ⚙ → Exportar original. O app acha a corrida do plano pela data.</p></div>
     <div class="card"><h3>Exportar registros (CSV)</h3>
       <div class="grade2"><button id="b-csv-m">Musculação</button><button id="b-csv-c">Corrida</button></div>
       <p class="mini">Mesmas colunas das abas Registro_* da planilha.</p></div>
@@ -1236,6 +1300,7 @@ function telaMais() {
     } catch (err) { alert('Não consegui restaurar:\n\n' + err.message); e.target.value = ''; }
   });
   $('#b-csv-m').addEventListener('click', () => baixar(`registro-musculacao-${hojeISO()}.csv`, csvMusculacao(), 'text/csv'));
+  $('#b-garmin').addEventListener('click', () => ImportGarmin.escolher(null));
   $('#b-csv-c').addEventListener('click', () => baixar(`registro-corrida-${hojeISO()}.csv`, csvCorrida(), 'text/csv'));
   $('#b-config').addEventListener('click', async () => {
     $$('[data-inc]').forEach((i) => { const v = lerNum(i.value); if (v !== null && v >= 0) E.config.incrementos[i.dataset.inc] = v; });
@@ -1284,11 +1349,11 @@ function csvMusculacao() {
   return csv([cab, ...linhas]);
 }
 function csvCorrida() {
-  const cab = ['Data', 'Semana', 'Tipo', 'Distância (km)', 'Tempo', 'Pace médio (/km)', 'FC média', 'FC máx', 'Teste da fala ok', 'Dor lateral joelho (0–10)', 'Observação'];
+  const cab = ['Data', 'Semana', 'Tipo', 'Distância (km)', 'Tempo', 'Pace médio (/km)', 'FC média', 'FC máx', 'Teste da fala ok', 'Dor lateral joelho (0–10)', 'Observação', 'Cadência (ppm)', 'Subida (m)', 'Descida (m)', 'RPE', 'Paces por volta'];
   const regs = Object.values(E.regCorrida).sort((a, b) => a.dataPlano.localeCompare(b.dataPlano));
   return csv([cab, ...regs.map((r) => r.pulada
     ? [r.dataPlano, r.semana, r.tipo, '', '', '', '', '', '', '', `NÃO FEITA — ${r.motivo || ''}`]
-    : [r.data, r.semana, r.tipo, r.dist, fmtTempo(r.tempo), r.pace, r.fcMed, r.fcMax, r.fala, r.dor, r.obs])]);
+    : [r.data, r.semana, r.tipo, r.dist, fmtTempo(r.tempo), r.pace, r.fcMed, r.fcMax, r.fala, r.dor, r.obs, r.cadencia ?? '', r.subida ?? '', r.descida ?? '', r.rpe ?? '', (r.voltas || []).map((v) => v.pace).join(' ')])]);
 }
 
 /* ---------- ligação geral ---------- */
