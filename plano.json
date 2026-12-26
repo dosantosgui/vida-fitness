@@ -1,8 +1,8 @@
 {
  "app": "vida-fitness",
  "tipo": "plano",
- "atualizadoEm": "2026-12-26T16:01:04Z",
- "nota": "Corrida: leve e longão a 6:30/km ou mais lento da S6 até o teste de 5 km (16/01)",
+ "atualizadoEm": "2026-12-26T17:15:20Z",
+ "nota": "Corrida: terça 29/12 encurtada para 4 km",
  "exercicios": {
   "E01": {
    "id": "E01",
@@ -4478,11 +4478,11 @@
    "data": "2026-12-29",
    "dia": "Ter",
    "tipo": "Leve",
-   "dist": 7,
+   "dist": 4,
    "pace": "≥6:30/km",
    "strides": 0,
    "deload": false,
-   "obs": "Subida: siga o esforço (conversa), pode perder 20–40 s/km"
+   "obs": "Subida: siga o esforço (conversa), pode perder 20–40 s/km · Encurtada de 7 para 4 km (S5 ficou em 16 de 26 km)"
   },
   {
    "semana": 6,
