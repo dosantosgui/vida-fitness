@@ -1,8 +1,8 @@
 {
  "app": "vida-fitness",
  "tipo": "plano",
- "atualizadoEm": "2026-12-26T17:15:20Z",
- "nota": "Corrida: terça 29/12 encurtada para 4 km",
+ "atualizadoEm": "2026-12-29T12:30:30Z",
+ "nota": "Ajustes pela tensão nos adutores (leg press 31/12, agachamento 04/01) e remada articulada no Upper A",
  "exercicios": {
   "E01": {
    "id": "E01",
@@ -366,7 +366,7 @@
    "p1": 1,
    "m2": "Bíceps",
    "p2": 0.5,
-   "uso": "Ciclo 1 (Upper A, a partir de 24/11)"
+   "uso": "Ciclo 1 e S5–S6 (Upper A). Trocada pela E33 a partir de 05/01 (halter máx. 40 kg)"
   },
   "E29": {
    "id": "E29",
@@ -431,7 +431,7 @@
    "p1": 1,
    "m2": "Bíceps",
    "p2": 0.5,
-   "uso": "Ciclo 2 (Upper B). Substitui a remada unilateral (fechou 40 × 10). Máquina Shua"
+   "uso": "Ciclo 2: Upper B (8–10) e Upper A a partir de 05/01 (6–8). Máquina Shua"
   },
   "E34": {
    "id": "E34",
@@ -2964,12 +2964,12 @@
    "bloco": "Simples",
    "id": "E13",
    "nome": "Leg press 45°",
-   "ativ": 1,
+   "ativ": 2,
    "repsAtiv": 10,
    "trab": 4,
    "zona": "8–10",
    "conta": true,
-   "obs": ""
+   "obs": "Adutores (28/12): ativação 120×10 e 180×5 · trabalho 220–230 kg, 2 reps sobrando · pés na largura do quadril, sem descer ao máximo · tensão voltou? pare e anote o lado"
   },
   {
    "semana": 6,
@@ -3204,12 +3204,12 @@
    "bloco": "Simples",
    "id": "E01",
    "nome": "Agachamento livre com barra",
-   "ativ": 2,
+   "ativ": 3,
    "repsAtiv": 8,
    "trab": 4,
    "zona": "6–8",
    "conta": true,
-   "obs": ""
+   "obs": "Adutores (28/12): ativação 40×8, 60×5, 80×3 · trabalho 85–90 kg, 2 reps sobrando · tensão voltou? pare e anote o lado"
   },
   {
    "semana": 7,
@@ -3298,14 +3298,14 @@
    "sessao": "Upper A",
    "ordem": 2,
    "bloco": "Bi-set 1",
-   "id": "E28",
-   "nome": "Remada curvada com halteres",
+   "id": "E33",
+   "nome": "Remada na máquina articulada",
    "ativ": 1,
    "repsAtiv": 8,
    "trab": 4,
    "zona": "6–8",
    "conta": true,
-   "obs": "Com os dois braços ao mesmo tempo"
+   "obs": "Máquina Shua. Na terça a zona é 6–8 (no sábado, 8–10). Halter acabou em 40 kg"
   },
   {
    "semana": 7,
@@ -3826,14 +3826,14 @@
    "sessao": "Upper A",
    "ordem": 2,
    "bloco": "Bi-set 1",
-   "id": "E28",
-   "nome": "Remada curvada com halteres",
+   "id": "E33",
+   "nome": "Remada na máquina articulada",
    "ativ": 1,
    "repsAtiv": 8,
    "trab": 2,
    "zona": "6–8",
    "conta": true,
-   "obs": "Com os dois braços ao mesmo tempo · Deload: mesma carga da S7, 2–3 reps sobrando"
+   "obs": "Máquina Shua. Na terça a zona é 6–8 (no sábado, 8–10). Halter acabou em 40 kg · Deload: mesma carga da S7, 2–3 reps sobrando"
   },
   {
    "semana": 8,
