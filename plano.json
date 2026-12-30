@@ -1,7 +1,7 @@
 {
  "app": "vida-fitness",
  "tipo": "plano",
- "atualizadoEm": "2026-12-30T19:38:12Z",
+ "atualizadoEm": "2026-12-30T19:38:26Z",
  "nota": "Longão de 02/01 com 8 km · terra no Lower B a partir de 07/01 · stiff volta com 80 kg",
  "exercicios": {
   "E01": {
@@ -3497,7 +3497,7 @@
    "trab": 3,
    "zona": "6–8",
    "conta": true,
-   "obs": "Com strap. Começar com 120 kg. Lombar cansada: terra mais leve"
+   "obs": "Com strap. Começar com 120 kg, 1–2 reps sobrando (longão em 48 h). Lombar cansada: terra mais leve"
   },
   {
    "semana": 7,
