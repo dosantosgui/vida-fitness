@@ -1,8 +1,8 @@
 {
  "app": "vida-fitness",
  "tipo": "plano",
- "atualizadoEm": "2026-12-31T11:45:54Z",
- "nota": "Longão de 02/01 com 8 km · terra no Lower B a partir de 07/01 · stiff volta com 80 kg · remada articulada no Upper A",
+ "atualizadoEm": "2027-01-02T14:31:51Z",
+ "nota": "Sábado 09/01: força antes do longão · paralelas 10 kg, supino 34 kg, puxada 70 kg · remada por lado · longão 10 km",
  "exercicios": {
   "E01": {
    "id": "E01",
@@ -3305,7 +3305,7 @@
    "trab": 4,
    "zona": "6–8",
    "conta": true,
-   "obs": "Máquina Shua. Na terça a zona é 6–8 (no sábado, 8–10). Halter acabou em 40 kg"
+   "obs": "Máquina Shua, carga por lado. Ativação 42,5 kg × 8 · trabalho 52,5 kg (02/01: 50 × 9, 0 sobrando, no 8–10). Passou de 8? Suba 2,5 kg. Na terça a zona é 6–8 (no sábado, 8–10)"
   },
   {
    "semana": 7,
@@ -3577,7 +3577,7 @@
    "trab": 4,
    "zona": "8–12",
    "conta": true,
-   "obs": "Depois do longão (coma algo antes). Descida em 3 s"
+   "obs": "Antes do longão. Lastro 10 kg (02/01: 5 kg × 12 nas quatro). Ativação sem lastro. Descida em 3 s"
   },
   {
    "semana": 7,
@@ -3593,7 +3593,7 @@
    "trab": 4,
    "zona": "8–10",
    "conta": true,
-   "obs": "Máquina Shua"
+   "obs": "Máquina Shua, carga por lado. Ativação 40 kg × 8 · trabalho 50 kg (02/01: 50 × 9, 0 sobrando)"
   },
   {
    "semana": 7,
@@ -3609,7 +3609,7 @@
    "trab": 3,
    "zona": "8–10",
    "conta": true,
-   "obs": ""
+   "obs": "Trabalho 34 kg (02/01: 32 × 10 nas três). Ativação 28 kg × 10, sobrando 4–5"
   },
   {
    "semana": 7,
@@ -3625,7 +3625,7 @@
    "trab": 3,
    "zona": "8–10",
    "conta": true,
-   "obs": ""
+   "obs": "Trabalho 70 kg, busque 10 nas três (02/01: 10, 10, 8). Ativação ~60 kg × 10"
   },
   {
    "semana": 7,
@@ -3849,7 +3849,7 @@
    "trab": 2,
    "zona": "6–8",
    "conta": true,
-   "obs": "Máquina Shua. Na terça a zona é 6–8 (no sábado, 8–10). Halter acabou em 40 kg · Deload: mesma carga da S7, 2–3 reps sobrando"
+   "obs": "Máquina Shua, carga por lado. Na terça a zona é 6–8 (no sábado, 8–10) · Deload: mesma carga da S7, 2–3 reps sobrando"
   },
   {
    "semana": 8,
@@ -4137,7 +4137,7 @@
    "trab": 2,
    "zona": "8–10",
    "conta": true,
-   "obs": "Máquina Shua · Deload: mesma carga da S7, 2–3 reps sobrando"
+   "obs": "Máquina Shua, carga por lado · Deload: mesma carga da S7, 2–3 reps sobrando"
   },
   {
    "semana": 8,
@@ -4587,11 +4587,11 @@
    "data": "2027-01-09",
    "dia": "Sáb",
    "tipo": "Longão",
-   "dist": 10.5,
+   "dist": 10,
    "pace": "≥6:30/km",
    "strides": 0,
    "deload": false,
-   "obs": "Sem gel · Subida: siga o esforço (conversa), pode perder 20–40 s/km"
+   "obs": "Depois do Upper B (coma algo entre os dois) · Segure no 6:30 (02/01 saiu 6:11) · Sem gel · Subida: siga o esforço (conversa), pode perder 20–40 s/km"
   },
   {
    "semana": 8,
